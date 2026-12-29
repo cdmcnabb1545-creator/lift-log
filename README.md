@@ -1,4 +1,4 @@
-# Lift Log
+# Repline
 
 A native iPhone workout tracker. Everything stays on the phone: no account, no ads, no tracking.
 

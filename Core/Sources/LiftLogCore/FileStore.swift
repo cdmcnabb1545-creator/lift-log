@@ -24,7 +24,7 @@ public final class FileStore: @unchecked Sendable {
     /// True when iOS would not hand over a saved file, such as before the first unlock after a restart.
     /// Nothing is written while it is true, so the real log cannot be replaced by an empty one.
     public private(set) var isLocked = false
-    public static let lockedMessage = "Your saved log can't be opened right now. Nothing has been changed. Close Lift Log and open it again."
+    public static let lockedMessage = "Your saved log can't be opened right now. Nothing has been changed. Close Repline and open it again."
     /// Replaced in tests to act out a full disk.
     var writeFile: @Sendable (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) }
     public var onError: (@Sendable (String) -> Void)?
@@ -83,7 +83,7 @@ public final class FileStore: @unchecked Sendable {
         } catch {
             let aside = folder.appendingPathComponent("unreadable-\(Int(Date().timeIntervalSince1970))-\(url.lastPathComponent)")
             try? FileManager.default.moveItem(at: url, to: aside)
-            problem = "Your saved log could not be opened, so Lift Log started fresh. The old file was kept as \(aside.lastPathComponent)."
+            problem = "Your saved log could not be opened, so Repline started fresh. The old file was kept as \(aside.lastPathComponent)."
             return nil
         }
     }

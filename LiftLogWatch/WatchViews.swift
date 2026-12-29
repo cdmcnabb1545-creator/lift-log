@@ -23,7 +23,7 @@ struct WatchRootView: View {
             }
         }
         .tint(accent)
-        .alert("Lift Log", isPresented: Binding(get: { tracker.problem != nil }, set: { if !$0 { tracker.problem = nil } })) {
+        .alert("Repline", isPresented: Binding(get: { tracker.problem != nil }, set: { if !$0 { tracker.problem = nil } })) {
             Button("OK") {}
         } message: { Text(tracker.problem ?? "") }
     }

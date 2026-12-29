@@ -2,7 +2,7 @@ import Foundation
 import HealthKit
 import LiftLogCore
 
-/// Heart rate from the Lift Log app on an Apple Watch. The Watch runs the workout session and iOS mirrors it here,
+/// Heart rate from the Repline app on an Apple Watch. The Watch runs the workout session and iOS mirrors it here,
 /// which also wakes this app when it is in the background.
 @MainActor @Observable
 final class WatchLink: NSObject {

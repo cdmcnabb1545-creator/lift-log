@@ -184,7 +184,7 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .fileExporter(isPresented: $exporting, document: export, contentType: exportType, defaultFilename: "lift-log-\(DayKey.string(Date()))") { result in
+            .fileExporter(isPresented: $exporting, document: export, contentType: exportType, defaultFilename: "repline-\(DayKey.string(Date()))") { result in
                 if case .failure(let error) = result { message = error.localizedDescription }
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { read($0) }
@@ -218,6 +218,6 @@ struct SettingsView: View {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             incoming = try Backup.restore(Data(contentsOf: url))
-        } catch { message = "This file isn't a Lift Log backup, or it is damaged. Nothing was changed." }
+        } catch { message = "This file isn't a Repline backup, or it is damaged. Nothing was changed." }
     }
 }

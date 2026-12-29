@@ -16,7 +16,7 @@ enum HealthAccess {
     ]
 }
 
-/// Daily numbers from Apple Health. They are read when shown and never written to Lift Log's files.
+/// Daily numbers from Apple Health. They are read when shown and never written to Repline's files.
 @MainActor @Observable
 final class HealthModel {
     private(set) var series: [HealthMetric: HealthSeries] = [:]

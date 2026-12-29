@@ -32,3 +32,5 @@ liftlog*.json
 liftlog*.csv
 lift-log*.json
 lift-log*.csv
+repline*.json
+repline*.csv

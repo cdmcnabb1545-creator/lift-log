@@ -1,4 +1,4 @@
-# Lift Log
+# Repline
 
 Native iPhone workout tracker. SwiftUI, iOS 17 and later, no third-party packages, no accounts, no network calls.
 
