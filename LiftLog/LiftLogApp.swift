@@ -39,7 +39,7 @@ struct RootView: View {
             ExerciseLibraryView().withWorkoutBar()
                 .tabItem { Label("Exercises", systemImage: "dumbbell.fill") }.tag(AppTab.exercises)
             BodyView().withWorkoutBar()
-                .tabItem { Label("Body", systemImage: "figure") }.tag(AppTab.body)
+                .tabItem { Label("Body", systemImage: "figure.stand") }.tag(AppTab.body)
         }
         .fullScreenCover(isPresented: $model.showWorkout) {
             WorkoutScreen().environment(model).tint(Theme.accent)

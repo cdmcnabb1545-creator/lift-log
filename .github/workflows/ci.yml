@@ -1,0 +1,43 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Core tests
+    runs-on: ubuntu-latest
+    container: swift:6.2-noble
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --package-path Core
+
+  ios:
+    name: iPhone build
+    # Mac minutes cost more, so skip them when the core tests already fail.
+    needs: core
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build -project LiftLog.xcodeproj -scheme LiftLog -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO ARCHS=arm64 | tee build.log | grep -E '(error|warning):|BUILD' || { tail -60 build.log; exit 1; }
+      - name: Launch and take screenshots
+        run: scripts/screenshots.sh build/Build/Products/Debug-iphonesimulator/LiftLog.app screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots
+          if-no-files-found: ignore

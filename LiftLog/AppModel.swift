@@ -234,7 +234,6 @@ final class AppModel {
             content.title = "Rest is over"
             content.body = "Time for your next set."
             content.sound = .default
-            content.interruptionLevel = .timeSensitive
             let wait = max(1, new.end.timeIntervalSinceNow)
             center.add(UNNotificationRequest(identifier: "rest", content: content,
                                              trigger: UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false)))
@@ -257,13 +256,11 @@ final class AppModel {
         if let entry, let i = entry.sets.firstIndex(where: { !$0.done }) {
             let s = entry.sets[i], ex = exercise(entry.exerciseId)
             next = "Set \(i + 1) of \(entry.sets.count)"
-            if let r = s.reps {
-                let weight = s.weight.flatMap { $0 > 0 ? "\(Format.number($0)) \(ex.weightLabel.lowercased()) × " : nil } ?? ""
-                next += "  ·  \(weight)\(r) \(ex.repsLabel.lowercased())"
-            }
+            if s.reps != nil { next += "  ·  " + s.text(for: ex) }
         }
-        return .init(exercise: entry.map { exercise($0.exerciseId).name } ?? w.name, nextSet: next,
-                     doneSets: w.doneSets, totalSets: w.totalSets, volume: w.volume(cardio: cardioIds),
-                     restStart: rest?.start, restEnd: rest?.end)
+        let title = entry.map { exercise($0.exerciseId).name } ?? w.name
+        return WorkoutActivityAttributes.ContentState(
+            exercise: title, nextSet: next, doneSets: w.doneSets, totalSets: w.totalSets,
+            volume: w.volume(cardio: cardioIds), restStart: rest?.start, restEnd: rest?.end)
     }
 }

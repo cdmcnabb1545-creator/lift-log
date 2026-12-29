@@ -63,6 +63,9 @@ public struct Exercise: Codable, Identifiable, Hashable, Sendable {
 public enum SetType: String, Codable, CaseIterable, Sendable {
     case normal, warmup, drop, failure
     public var next: SetType { Self.allCases[(Self.allCases.firstIndex(of: self)! + 1) % Self.allCases.count] }
+    public var title: String {
+        switch self { case .normal: "Set"; case .warmup: "Warm-up"; case .drop: "Drop set"; case .failure: "To failure" }
+    }
     public var badge: String? {
         switch self { case .normal: nil; case .warmup: "W"; case .drop: "D"; case .failure: "F" }
     }
@@ -96,6 +99,17 @@ public struct WorkoutSet: Codable, Identifiable, Hashable, Sendable {
 
     public var isWorking: Bool { done && type != .warmup && (reps ?? 0) > 0 }
     public var volume: Double { (weight ?? 0) * Double(reps ?? 0) }
+    /// "185 lb × 5 reps", or "8 reps" with no weight.
+    public func text(for exercise: Exercise) -> String {
+        let count = "\(reps ?? 0) \(exercise.repsLabel.lowercased())"
+        guard let weight, weight > 0 else { return count }
+        return "\(Format.number(weight)) \(exercise.weightLabel.lowercased()) × \(count)"
+    }
+    /// "185×5", or "8" with no weight.
+    public var shortText: String {
+        guard let weight, weight > 0 else { return "\(reps ?? 0)" }
+        return "\(Format.number(weight))×\(reps ?? 0)"
+    }
     public var e1rm: Double { Strength.e1rm(weight: weight ?? 0, reps: reps ?? 0) }
 }
 
