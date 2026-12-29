@@ -25,17 +25,22 @@ final class AppModel {
     var showWorkout = false
     var tab = AppTab.today
     var problem: String?
+    let watch: WatchLink
+    let health: HealthModel
 
     @ObservationIgnored private let store: FileStore?
     @ObservationIgnored private var restTask: Task<Void, Never>?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private let live = LiveActivityController()
     @ObservationIgnored private var indexedDay: Date
+    @ObservationIgnored private var lastBeatShown = Date.distantPast
 
-    init(data: AppData, active: Workout? = nil, store: FileStore? = nil) {
+    init(data: AppData, active: Workout? = nil, store: FileStore? = nil, heart: HeartLog? = nil) {
         self.data = data
         self.active = active
         self.store = store
+        watch = WatchLink(store: store, log: heart)
+        health = HealthModel(demo: store == nil)
         let index = TrainingIndex(workouts: data.workouts, exercises: data.exercises)
         self.index = index
         suggestion = Suggester.suggest(split: data.settings.split, exercises: data.exercises, index: index)
@@ -45,17 +50,21 @@ final class AppModel {
         store?.onError = { [weak self] message in
             Task { @MainActor in self?.problem = message }
         }
+        watch.onAction = { [weak self] in await self?.perform($0) }
+        watch.onBeat = { [weak self] in self?.showBeat() }
+        watch.isSaved = { [weak self] id in self?.data.workouts.contains { $0.id == id } ?? false }
     }
 
-    /// `-demo` opens with sample workouts and saves nothing. `-tab progress` picks the first screen, `-workout` starts one.
+    /// `-demo` opens with sample workouts and saves nothing. `-tab progress` picks the first screen, `-workout` starts one,
+    /// `-summary` shows a finished one.
     private static func launch() -> AppModel {
         let args = ProcessInfo.processInfo.arguments
         guard args.contains("-demo") else {
             let store = FileStore(), loaded = store.load()
-            let model = AppModel(data: loaded.data, active: loaded.active, store: store)
+            let model = AppModel(data: loaded.data, active: loaded.active, store: store, heart: loaded.heart)
             model.problem = loaded.problem
             // Closing the app does not cancel a rest that is still running.
-            if model.active != nil, let rest = loaded.rest, rest.end > Date() { model.setRest(rest) }
+            if model.active != nil, let rest = loaded.rest, rest.end > Date() { model.setRest(rest) } else { model.publish() }
             return model
         }
         let model = AppModel(data: SampleData.make())
@@ -66,7 +75,9 @@ final class AppModel {
                 model.updateSet(e.id, s.id) { $0.weight = $0.weight ?? 185; $0.reps = $0.reps ?? 5 }
                 model.toggle(s.id)
             }
+            model.watch.demo()
         }
+        if args.contains("-summary") { model.summary = model.index.stats.last; model.showWorkout = true }
         return model
     }
 
@@ -74,13 +85,18 @@ final class AppModel {
         exerciseById[id] ?? Exercise(id: id, name: "Deleted exercise", muscle: .other)
     }
 
+    var maxHeartRate: Int { data.settings.maxHeartRate ?? health.age.map(HeartZone.maxRate) ?? HeartZone.defaultMax }
+
     // MARK: Lifecycle
 
     func becameActive() {
         // Rest, recovery and suggestions depend on today's date.
         if indexedDay != Calendar.current.startOfDay(for: Date()) { rebuild() }
         if let rest, rest.end <= Date() { stopRest() }
-        live.sync(active, state: liveState())
+        publish()
+        // Reconnects a Watch that was being used for this workout.
+        if active != nil, watch.log?.samples.isEmpty == false { watch.openWatch() }
+        Task { await health.load() }
     }
 
     func flush() {
@@ -89,6 +105,7 @@ final class AppModel {
             saveTask?.cancel(); saveTask = nil
             store.save(active: active)
         }
+        if active != nil, watch.log?.samples.isEmpty == false { watch.saveLog() }
         store.waitUntilSaved()
     }
 
@@ -132,6 +149,7 @@ final class AppModel {
         summary = nil
         setActive(Planner.workout(name: name, routineId: routineId, exerciseIds: exerciseIds.filter { exerciseById[$0] != nil },
                                   targetReps: targetReps, index: index, increment: data.settings.increment))
+        watch.openWatch(newWorkout: true)
         guard store != nil else { return } // Sample data has no store, and its screenshots should not show the prompt.
         Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
     }
@@ -149,7 +167,7 @@ final class AppModel {
                 self.store?.save(active: self.active)
             }
         }
-        live.sync(w, state: liveState())
+        publish()
     }
 
     func editActive(_ edit: (inout Workout) -> Void) {
@@ -205,11 +223,14 @@ final class AppModel {
 
     func finishWorkout() {
         guard let w = active else { return }
-        let done = w.finished(at: Date())
+        let now = Date()
         stopRest()
+        var done = w.finished(at: now)
+        done.heart = watch.log?.summary(start: w.startedAt, end: now, maxRate: maxHeartRate)
         // Saved to history before the open workout is cleared, so a crash in between cannot lose it.
         change { $0.workouts.append(done) }
         summary = index.stat(done.id)
+        watch.finish(save: true)
         setActive(nil)
     }
 
@@ -222,6 +243,7 @@ final class AppModel {
 
     func discardWorkout() {
         stopRest()
+        watch.finish(save: false)
         setActive(nil)
         showWorkout = false
     }
@@ -244,6 +266,7 @@ final class AppModel {
     private func setRest(_ new: RestTimer?) {
         if rest != new { store?.save(rest: new) }
         rest = new
+        if let new { watch.restStarted(at: new.start) } else { watch.restEnded() }
         restTask?.cancel()
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: ["rest"])
@@ -262,10 +285,27 @@ final class AppModel {
                 self.stopRest()
             }
         }
-        live.sync(active, state: liveState())
+        publish()
     }
 
-    // MARK: Live Activity
+    // MARK: Live Activity and Watch
+
+    /// Brings the Lock Screen and the Watch up to date.
+    private func publish() {
+        let state = liveState()
+        live.sync(active, state: state)
+        guard let w = active, let state else { return }
+        watch.update(WatchState(workoutId: w.id, name: w.name, startedAt: w.startedAt, exercise: state.exercise, nextSet: state.nextSet,
+                                setId: state.setId, doneSets: state.doneSets, totalSets: state.totalSets,
+                                restStart: state.restStart, restEnd: state.restEnd, maxRate: maxHeartRate))
+    }
+
+    /// iOS limits how often a Live Activity may change, so heart rate updates it every ten seconds at most.
+    private func showBeat() {
+        guard watch.bpm == nil || Date().timeIntervalSince(lastBeatShown) >= 10 else { return }
+        lastBeatShown = Date()
+        live.sync(active, state: liveState())
+    }
 
     private func liveState() -> WorkoutActivityAttributes.ContentState? {
         guard let w = active else { return nil }
@@ -281,6 +321,6 @@ final class AppModel {
         let title = (w.nextSet?.entry ?? w.entries.last).map { exercise($0.exerciseId).name } ?? w.name
         return WorkoutActivityAttributes.ContentState(
             exercise: title, nextSet: next, doneSets: w.doneSets, totalSets: w.totalSets,
-            volume: w.volume(cardio: cardioIds), restStart: rest?.start, restEnd: rest?.end, setId: setId)
+            volume: w.volume(cardio: cardioIds), restStart: rest?.start, restEnd: rest?.end, setId: setId, heartRate: watch.bpm)
     }
 }

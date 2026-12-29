@@ -24,8 +24,25 @@ shoot() { # name, appearance, app arguments
 }
 shoot today dark -tab today
 shoot workout dark -workout
+shoot summary dark -summary
 shoot history dark -tab history
 shoot progress dark -tab progress
 shoot exercises dark -tab exercises
 shoot body dark -tab body
 shoot today-light light -tab today
+
+# The Watch app, on its own simulator.
+xcrun simctl shutdown "$device"
+id=$id.watchkitapp
+device=$(xcrun simctl list devices available -j | python3 -c '
+import json, sys
+found = [d for r, ds in json.load(sys.stdin)["devices"].items() if "watchOS" in r for d in ds]
+print(found[-1]["udid"] if found else "")')
+[ -n "$device" ] || { echo "::error::No Watch simulator found"; exit 1; }
+xcrun simctl boot "$device" || true
+xcrun simctl bootstatus "$device" -b
+xcrun simctl install "$device" "$app/Watch/LiftLogWatch.app"
+pid=$(xcrun simctl launch "$device" "$id" -demo | awk '{print $2}')
+sleep 8
+xcrun simctl io "$device" screenshot "$out/watch.png"
+kill -0 "$pid" 2>/dev/null || { echo "::error::The Watch app quit"; exit 1; }

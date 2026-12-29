@@ -19,12 +19,15 @@ To look around with sample workouts, turn on the `-demo` argument in the scheme.
 - Suggested workout for your split, based on rest, weekly sets per muscle and the lifts you use
 - Animated demo and primary/secondary map across 20 muscles for all 97 built-in exercises
 - Total weight per day, workouts per week, monthly comparison, records and one-rep-max charts
+- Apple Watch: live heart rate and zones, active calories, the current set with a Done button, and a tap on the wrist when rest ends
+- Average and peak heart rate, time in zones and recovery for each workout
+- Sleep, resting heart rate, heart rate variability, steps and VO₂ max from Apple Health, with training days marked
 - Weight, body fat, height and activity
 - Backup, spreadsheet export, and import from the web version
 
 ## Next
 
-- Apple Watch app with heart rate (needs HealthKit and a real watch to test)
+- Try the Apple Watch app on a real Watch. Heart rate, the link to the iPhone and the wrist tap cannot be tested in a simulator.
 
 ## Backlog
 

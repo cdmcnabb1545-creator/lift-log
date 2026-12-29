@@ -1,0 +1,189 @@
+import Foundation
+import HealthKit
+import LiftLogCore
+
+/// Heart rate from the Lift Log app on an Apple Watch. The Watch runs the workout session and iOS mirrors it here,
+/// which also wakes this app when it is in the background.
+@MainActor @Observable
+final class WatchLink: NSObject {
+    private(set) var bpm: Int?
+    private(set) var calories = 0.0
+    private(set) var connected = false
+    /// True while a workout is open and the Watch has been asked to start.
+    private(set) var waiting = false
+
+    /// Set by AppModel.
+    @ObservationIgnored var onAction: ((WorkoutAction) async -> Void)?
+    @ObservationIgnored var onBeat: (() -> Void)?
+    @ObservationIgnored var isSaved: ((String) -> Bool)?
+
+    @ObservationIgnored private(set) var log: HeartLog?
+    @ObservationIgnored private let health = HKHealthStore()
+    @ObservationIgnored private let store: FileStore?
+    @ObservationIgnored private var session: HKWorkoutSession?
+    @ObservationIgnored private var state: WatchState?
+    @ObservationIgnored private var sending: Task<Void, Never>?
+    @ObservationIgnored private var quiet: Task<Void, Never>?
+    @ObservationIgnored private var lastSave = Date.distantPast
+    @ObservationIgnored private var lastAsked = Date.distantPast
+    /// A new workout began while the Watch was still closing the last one.
+    @ObservationIgnored private var reopen = false
+
+    init(store: FileStore?, log: HeartLog? = nil) {
+        self.store = store
+        self.log = log
+        calories = log?.calories ?? 0
+        super.init()
+        guard store != nil, HKHealthStore.isHealthDataAvailable() else { return }
+        // iOS can start the app just for this, so it has to be set at launch.
+        health.workoutSessionMirroringStartHandler = { [weak self] session in
+            session.delegate = self
+            Task { @MainActor in self?.adopt(session) }
+        }
+    }
+
+    private var enabled: Bool { store != nil && HealthAccess.isOn }
+
+    // MARK: Workout
+
+    /// Shows this workout on the Watch, opening the app there if needed.
+    func update(_ new: WatchState) {
+        var new = new
+        if log?.workoutId != new.workoutId {
+            log = HeartLog(workoutId: new.workoutId)
+            bpm = nil; calories = 0
+        }
+        new.version = state?.version ?? 0
+        guard new != state else { return }
+        // Counts from the clock so it still goes up after the app is closed and reopened.
+        new.version = max((state?.version ?? 0) + 1, Int(Date().timeIntervalSince1970 * 10))
+        state = new
+        send(.state(new))
+    }
+
+    /// Opens the Watch app if it is not already sending.
+    func openWatch(newWorkout: Bool = false) {
+        if newWorkout { reopen = session != nil; lastAsked = .distantPast }
+        guard enabled, state != nil, session == nil, Date().timeIntervalSince(lastAsked) > 5 else { return }
+        lastAsked = Date()
+        waiting = true
+        let config = HKWorkoutConfiguration()
+        config.activityType = .traditionalStrengthTraining
+        config.locationType = .indoor
+        Task {
+            do { try await health.startWatchApp(toHandle: config) } catch { waiting = false; return }
+            // Offers the button again if the Watch never answers.
+            try? await Task.sleep(for: .seconds(25))
+            waiting = false
+        }
+    }
+
+    func restStarted(at date: Date) { log?.restStarted(at: date) }
+    func restEnded() { log?.restEnded(at: Date()) }
+
+    /// Ends tracking. If the Watch is out of reach, it is told the next time it sends a heartbeat.
+    func finish(save: Bool) {
+        if let id = state?.workoutId { send(.finish(workoutId: id, save: save)) }
+        state = nil; log = nil; bpm = nil; calories = 0; waiting = false
+        store?.save(heart: nil)
+    }
+
+    func saveLog() {
+        guard let log else { return }
+        lastSave = Date()
+        store?.save(heart: log)
+    }
+
+    // MARK: Messages
+
+    private func adopt(_ new: HKWorkoutSession) {
+        session = new
+        new.delegate = self
+        connected = true; waiting = false
+        if let state { send(.state(state)) }
+    }
+
+    private func drop(_ old: HKWorkoutSession) {
+        guard session === old else { return }
+        session = nil; connected = false; bpm = nil
+        if reopen { openWatch(newWorkout: true) }
+    }
+
+    /// Sends one at a time and in order. A lost message is repaired by the reply to the next heartbeat.
+    private func send(_ message: PhoneMessage) {
+        guard let session, let data = try? JSONEncoder().encode(message) else { return }
+        let previous = sending
+        sending = Task {
+            await previous?.value
+            try? await session.sendToRemoteWorkoutSession(data: data)
+        }
+    }
+
+    func receive(_ message: WatchMessage) async {
+        switch message {
+        case .completeSet(let id): await onAction?(.completeSet(id))
+        case .skipRest: await onAction?(.skipRest)
+        case .beats(let samples, let total, let id, let version):
+            if WatchSync.accepts(showing: id, current: state) {
+                log?.add(samples, calories: total)
+                calories = log?.calories ?? 0
+                if let last = log?.samples.last, last.date.timeIntervalSinceNow > -30 {
+                    bpm = last.bpm
+                    onBeat?()
+                    forgetWhenQuiet()
+                }
+                if Date().timeIntervalSince(lastSave) > 15 { saveLog() }
+            }
+            if let reply = WatchSync.reply(showing: id, version: version, current: state, isSaved: { isSaved?($0) ?? false }) { send(reply) }
+        }
+    }
+
+    /// An old number is worse than none, so it goes away when the Watch stops sending.
+    private func forgetWhenQuiet() {
+        quiet?.cancel()
+        quiet = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(30))
+            guard !Task.isCancelled else { return }
+            self?.bpm = nil
+            self?.onBeat?()
+        }
+    }
+
+    /// A made-up heart rate for screenshots.
+    func demo() {
+        connected = true
+        calories = 212
+        let base = 1200
+        bpm = SampleData.bpm(second: base)
+        quiet = Task { [weak self] in
+            for t in stride(from: base, to: base + 3600, by: 2) {
+                self?.bpm = SampleData.bpm(second: t)
+                try? await Task.sleep(for: .seconds(2))
+                if Task.isCancelled { return }
+            }
+        }
+    }
+}
+
+extension WatchLink: HKWorkoutSessionDelegate {
+    nonisolated func workoutSession(_ session: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState,
+                                    from fromState: HKWorkoutSessionState, date: Date) {
+        guard toState == .ended || toState == .stopped else { return }
+        Task { @MainActor in self.drop(session) }
+    }
+
+    nonisolated func workoutSession(_ session: HKWorkoutSession, didFailWithError error: Error) {
+        Task { @MainActor in self.drop(session) }
+    }
+
+    nonisolated func workoutSession(_ session: HKWorkoutSession, didDisconnectFromRemoteDeviceWithError error: Error?) {
+        Task { @MainActor in self.drop(session) }
+    }
+
+    nonisolated func workoutSession(_ session: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]) {
+        let messages = data.compactMap { try? JSONDecoder().decode(WatchMessage.self, from: $0) }
+        Task { @MainActor in
+            for m in messages { await self.receive(m) }
+        }
+    }
+}

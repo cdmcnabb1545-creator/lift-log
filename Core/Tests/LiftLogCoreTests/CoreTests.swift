@@ -282,6 +282,110 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
     }
 }
 
+@Suite struct HeartTests {
+    let start = Date(timeIntervalSince1970: 1_800_000_000)
+    func at(_ s: Double) -> Date { start.addingTimeInterval(s) }
+    func beat(_ s: Double, _ bpm: Int) -> HeartSample { HeartSample(date: at(s), bpm: bpm) }
+
+    @Test func zones() {
+        #expect([100, 114, 133, 152, 171, 200].map { HeartZone.zone(bpm: $0, max: 190) } == [1, 2, 3, 4, 5, 5])
+        #expect(HeartZone.maxRate(age: 30) == 187)
+        #expect(HeartZone.zone(bpm: 100, max: 0) == 5)
+    }
+    @Test func lateAndRepeatedSamplesCountOnce() {
+        var log = HeartLog(workoutId: "w")
+        log.add([beat(10, 120)], calories: 5)
+        log.add([beat(20, 130)], calories: 9)
+        log.add([beat(5, 110), beat(10.0004, 120), beat(20, 130)], calories: 4)
+        log.add([beat(25, 0), beat(26, 400)])
+        #expect(log.samples.map(\.bpm) == [110, 120, 130] && log.calories == 9)
+    }
+    @Test func summaryWeighsByTimeAndSkipsGaps() throws {
+        var log = HeartLog(workoutId: "w")
+        #expect(log.summary(start: start, end: at(60), maxRate: 190) == nil)
+        log.add([beat(-5, 200), beat(0, 100), beat(10, 160), beat(300, 100), beat(900, 200)])
+        let s = try #require(log.summary(start: start, end: at(310), maxRate: 190))
+        // 10 s at 100, 15 s at 160 because the next sample was late, 10 s at 100.
+        #expect(s.average == 126 && s.peak == 160 && s.zones == [20, 0, 0, 15, 0])
+        #expect(s.line.count == 11 && s.line[0] == 130 && s.line[1] == 0 && s.line[10] == 100)
+    }
+    @Test func longWorkoutsKeepAShortLine() throws {
+        var log = HeartLog(workoutId: "w")
+        log.add(stride(from: 0.0, to: 4 * 3600, by: 5).map { beat($0, 120) })
+        let s = try #require(log.summary(start: start, end: at(4 * 3600), maxRate: 190))
+        #expect(s.line.count <= 121 && s.average == 120 && s.zones.reduce(0, +) == 4 * 3600)
+    }
+    @Test func recoveryNeedsAFullMinute() throws {
+        var log = HeartLog(workoutId: "w")
+        log.add([beat(0, 150), beat(30, 130), beat(60, 118), beat(100, 160), beat(130, 140), beat(160, 120)])
+        log.restStarted(at: at(0)); log.restStarted(at: at(0.0004)); log.restEnded(at: at(90))
+        log.restStarted(at: at(100)); log.restEnded(at: at(140))
+        #expect(log.recovery(end: at(200)) == 32)
+        log = HeartLog(workoutId: "w")
+        log.add([beat(0, 150)]); log.restStarted(at: at(0))
+        #expect(log.recovery(end: at(200)) == nil)
+    }
+    @Test func savedLogAndWorkoutRoundTrip() throws {
+        var log = HeartLog(workoutId: "w")
+        log.add([beat(0, 150), beat(5, 151)], calories: 12); log.restStarted(at: at(1))
+        #expect(try Backup.decoder().decode(HeartLog.self, from: Backup.encoder().encode(log)) == log)
+        let data = SampleData.make()
+        #expect(data.workouts.allSatisfy { $0.heart != nil })
+        #expect(try Backup.restore(Backup.export(data)).workouts.last?.heart == data.workouts.last?.heart)
+    }
+    @Test func damagedHeartRateNeverBlocksABackup() throws {
+        for bad in ["\"\"", "7", "[]", "{\"average\":\"x\",\"peak\":1e99,\"zones\":[1],\"line\":\"\",\"step\":0}"] {
+            let json = "{\"id\":\"a\",\"name\":\"Push\",\"startedAt\":\"2026-01-01T10:00:00Z\",\"entries\":[],\"heart\":\(bad)}"
+            let w = try Backup.decoder().decode(Workout.self, from: Data(json.utf8))
+            #expect(w.heart?.zones.count == 5 && w.heart?.step ?? 0 > 0 && w.heart?.average == 0)
+        }
+        let old = "{\"id\":\"a\",\"name\":\"Push\",\"startedAt\":\"2026-01-01T10:00:00Z\",\"entries\":[]}"
+        #expect(try Backup.decoder().decode(Workout.self, from: Data(old.utf8)).heart == nil)
+    }
+    @Test func finishingAndEditingKeepHeartRate() {
+        var w = workout(1, [("bench", [set(185, 5)])])
+        w.heart = SampleData.heart(start: w.startedAt, minutes: 10)
+        #expect(w.finished(at: Date()).heart == w.heart && w.corrected(from: w, minutes: 20).heart == w.heart)
+    }
+    @Test func watchCatchesUpAfterBeingOutOfReach() {
+        func state(_ id: String, _ v: Int) -> WatchState {
+            WatchState(workoutId: id, version: v, name: "Push", startedAt: start, exercise: "Bench Press", nextSet: "Set 1 of 3", setId: "s",
+                       doneSets: 0, totalSets: 3, restStart: nil, restEnd: nil, maxRate: 190)
+        }
+        let now = state("b", 4), saved = { (id: String) in id == "a" }
+        #expect(WatchSync.reply(showing: nil, version: 0, current: now, isSaved: saved) == .state(now))
+        #expect(WatchSync.reply(showing: "b", version: 3, current: now, isSaved: saved) == .state(now))
+        #expect(WatchSync.reply(showing: "b", version: 4, current: now, isSaved: saved) == nil)
+        #expect(WatchSync.reply(showing: "a", version: 9, current: now, isSaved: saved) == .finish(workoutId: "a", save: true))
+        #expect(WatchSync.reply(showing: "c", version: 1, current: nil, isSaved: saved) == .finish(workoutId: "c", save: false))
+        #expect(WatchSync.reply(showing: nil, version: 0, current: nil, isSaved: saved) == nil)
+        #expect(!WatchSync.accepts(showing: "a", current: now) && WatchSync.accepts(showing: nil, current: now) && !WatchSync.accepts(showing: nil, current: nil))
+        #expect(state("b", 5).replaces(now) && !state("b", 3).replaces(now) && state("c", 1).replaces(now) && now.replaces(nil))
+    }
+    @Test func messagesRoundTrip() throws {
+        let sent: [WatchMessage] = [.beats([beat(1.25, 140)], calories: 3.5, workoutId: nil, version: 2), .completeSet("x"), .skipRest]
+        #expect(try JSONDecoder().decode([WatchMessage].self, from: JSONEncoder().encode(sent)) == sent)
+        let finish = PhoneMessage.finish(workoutId: "a", save: true)
+        #expect(try JSONDecoder().decode(PhoneMessage.self, from: JSONEncoder().encode(finish)) == finish)
+    }
+    @Test func sleepMergesSourcesAndUsesTheWakeDay() {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "America/New_York")!
+        func t(_ d: Int, _ h: Int, _ m: Int = 0) -> Date { cal.date(from: DateComponents(year: 2026, month: 5, day: d, hour: h, minute: m))! }
+        let hours = Sleep.hoursByDay([DateInterval(start: t(1, 23), end: t(2, 3)), DateInterval(start: t(2, 2), end: t(2, 6)),
+                                      DateInterval(start: t(2, 14), end: t(2, 15)), DateInterval(start: t(2, 22), end: t(2, 23, 30))], calendar: cal)
+        #expect(hours == [cal.startOfDay(for: t(2, 1)): 8, cal.startOfDay(for: t(3, 1)): 1.5])
+    }
+    @Test func usualNeedsAWeek() {
+        func series(_ n: Int, _ m: HealthMetric = .restingHeartRate) -> HealthSeries {
+            HealthSeries(m, Dictionary(uniqueKeysWithValues: (0..<n).map { (at(Double($0) * 86400), $0 == n - 1 ? 60 : 50) }))
+        }
+        #expect(series(7).usual == nil && series(8).usual == 50 && series(8).latest?.value == 60 && series(8).usualText == "Usually 50")
+        #expect(HealthSeries(.steps, [start: 0]).latest == nil)
+        #expect(HealthMetric.sleep.text(7.996) == "8h 0m" && HealthMetric.cardioFitness.text(44.44) == "44.4")
+        #expect(SampleData.health().count == HealthMetric.allCases.count)
+    }
+}
+
 @Suite struct DrawingTests {
     @Test func everyBuiltinHasADemoAndEveryDemoAnExercise() {
         #expect(Set(Demos.all.keys) == Set(Seeds.exercises.map(\.id)))

@@ -33,6 +33,7 @@ struct BodyView: View {
                     ContentUnavailableView("No weight logged", systemImage: "scalemass", description: Text("Log your weight to see it change over time."))
                 }
                 Button("Log weight") { logging = true }.buttonStyle(PrimaryButtonStyle())
+                HealthCard()
                 Card("About you") {
                     HStack {
                         Text("Height")
@@ -74,7 +75,7 @@ struct BodyView: View {
                                 if let muscle = e.muscle { Text("\(Format.number(muscle)) lb muscle").foregroundStyle(.secondary).monospacedDigit() }
                                 Menu {
                                     Button("Delete", systemImage: "trash", role: .destructive) { model.change { $0.bodyweights.removeAll { $0.id == e.id } } }
-                                } label: { Image(systemName: "ellipsis").frame(width: 44, height: 36).contentShape(Rectangle()) }
+                                } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle()) }
                                     .accessibilityLabel("Options")
                             }
                             .font(.subheadline)
@@ -156,12 +157,27 @@ struct SettingsView: View {
                     Stepper("Add weight by: \(Format.number(model.data.settings.increment)) lb", value: bind(\.increment), in: 2.5...20, step: 2.5)
                     Stepper("Bar: \(Format.number(model.data.settings.bar)) lb", value: bind(\.bar), in: 0...65, step: 5)
                 }
+                if model.health.isAvailable {
+                    Section {
+                        Toggle("Apple Watch and Health", isOn: Binding(get: { model.health.isOn }, set: { on in
+                            if on { Task { message = await model.health.connect() } } else { model.health.disconnect() }
+                        }))
+                        Stepper("Max heart rate: \(model.maxHeartRate)", value: Binding(get: { model.maxHeartRate }, set: { new in
+                            model.change { $0.settings.maxHeartRate = new }
+                        }), in: 120...230)
+                        if model.data.settings.maxHeartRate != nil {
+                            Button("Estimate it from my age") { model.change { $0.settings.maxHeartRate = nil } }
+                        }
+                    } header: { Text("Heart rate") } footer: {
+                        Text("Your maximum sets the heart rate zones. Workouts you track with your Watch are also saved to Apple Health.")
+                    }
+                }
                 Section {
                     Button("Export backup") { save(.json) { try Backup.export(model.data) } }
                     Button("Export sets as a spreadsheet") { save(.commaSeparatedText) { Data(Backup.csv(model.data).utf8) } }
                     Button("Import backup") { importing = true }
                 } header: { Text("Your data") } footer: {
-                    Text("Everything stays on this iPhone. Backups from the Lift Log web app can be imported here.")
+                    Text("Everything stays on your devices. Backups include the heart rate from your workouts, but nothing else from Apple Health. Backups from the Lift Log web app can be imported here.")
                 }
             }
             .navigationTitle("Settings")
