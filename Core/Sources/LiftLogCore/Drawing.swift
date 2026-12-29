@@ -448,9 +448,14 @@ public enum Demos {
         d["close-pulldown"] = d["lat-pulldown"]
         d["assisted-pullup"] = d["pullup"]
         d["barbell-shrug"] = Demo(view: .front, poses: d["shrug"]!.poses, props: [.barbell(.hand, radius: 14)])
-        let stride: [Pose] = [(24.0, 6.0, -20.0, -36.0), (4, 0, 14, -34), (-20, -36, 24, 6), (14, -34, 4, 0)].map { a in
-            pose(98, a.0 == 4 || a.0 == 14 ? 95 : 97, 3, arm: .bones(0, 4), leg: .bones(a.0, a.1), farArm: .bones(0, 4), farLeg: .bones(a.2, a.3))
+        // Named steps with full types, because the short form is too slow for the compiler to type-check.
+        func step(hipY: Double, near: (Double, Double), far: (Double, Double)) -> Pose {
+            pose(98, hipY, 3, arm: .bones(0, 4), leg: .bones(near.0, near.1), farArm: .bones(0, 4), farLeg: .bones(far.0, far.1))
         }
+        let stride: [Pose] = [
+            step(hipY: 97, near: (24, 6), far: (-20, -36)), step(hipY: 95, near: (4, 0), far: (14, -34)),
+            step(hipY: 97, near: (-20, -36), far: (24, 6)), step(hipY: 95, near: (14, -34), far: (4, 0)),
+        ]
         d["farmers-walk"] = Demo(poses: stride, props: [.dumbbell(.hand)], loops: true, seconds: 1.5)
         d["walk"] = Demo(poses: stride.enumerated().map { i, p in
             var p = p

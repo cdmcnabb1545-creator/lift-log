@@ -69,8 +69,12 @@ public enum Suggester {
             }
             return total / weight
         }
-        return split.days.enumerated().map { ($0, $1, score($1)) }
-            .sorted { abs($0.2 - $1.2) > 1e-9 ? $0.2 > $1.2 : $0.0 < $1.0 }.map(\.1)
+        // Built in steps: as one chain this is too slow for the compiler to type-check.
+        let scored: [(order: Int, day: SplitDay, score: Double)] = split.days.enumerated().map { i, d in (order: i, day: d, score: score(d)) }
+        let best = scored.sorted { a, b in
+            abs(a.score - b.score) > 1e-9 ? a.score > b.score : a.order < b.order
+        }
+        return best.map { $0.day }
     }
 
     public static func plan(_ day: SplitDay, exercises: [Exercise], index: TrainingIndex, now: Date = Date(), count: Int = 6) -> Suggestion {

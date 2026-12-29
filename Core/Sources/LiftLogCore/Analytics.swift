@@ -237,9 +237,16 @@ public struct TrainingIndex: Sendable {
     /// Muscles furthest below their weekly target, worst first.
     public func underTrained(now: Date = Date()) -> [(muscle: Muscle, sets: Double)] {
         let recent = recentMuscleSets(now: now)
-        return Muscle.trainable.map { ($0, recent[$0] ?? 0) }
-            .filter { $0.1 < $0.0.weeklyTarget / 2 }
-            .sorted { ($0.1 / $0.0.weeklyTarget, -$0.0.weeklyTarget) < ($1.1 / $1.0.weeklyTarget, -$1.0.weeklyTarget) }
+        // Built in steps: as one chain this is too slow for the compiler to type-check.
+        var short: [(muscle: Muscle, sets: Double)] = []
+        for m in Muscle.trainable {
+            let sets = recent[m] ?? 0
+            if sets < m.weeklyTarget / 2 { short.append((muscle: m, sets: sets)) }
+        }
+        return short.sorted { a, b in
+            let x = a.sets / a.muscle.weeklyTarget, y = b.sets / b.muscle.weeklyTarget
+            return x == y ? a.muscle.weeklyTarget > b.muscle.weeklyTarget : x < y
+        }
     }
 }
 
