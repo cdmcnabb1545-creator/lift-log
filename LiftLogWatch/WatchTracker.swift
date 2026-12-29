@@ -29,7 +29,7 @@ final class WatchTracker: NSObject {
     @ObservationIgnored private var ending = false
     @ObservationIgnored private var restTask: Task<Void, Never>?
 
-    static var configuration: HKWorkoutConfiguration {
+    nonisolated static var configuration: HKWorkoutConfiguration {
         let c = HKWorkoutConfiguration()
         c.activityType = .traditionalStrengthTraining
         c.locationType = .indoor
