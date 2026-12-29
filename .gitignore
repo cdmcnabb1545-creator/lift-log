@@ -5,3 +5,30 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 .DS_Store
+build/
+build.log
+screenshots/
+
+# Secrets and signing files. Never commit these.
+.env
+.env.*
+!.env.example
+Secrets.*
+secrets.*
+*.secret
+*.secrets
+*.pem
+*.key
+*.p8
+*.p12
+*.cer
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile
+GoogleService-Info.plist
+
+# Personal workout backups and exports
+liftlog*.json
+liftlog*.csv
+lift-log*.json
+lift-log*.csv

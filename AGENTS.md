@@ -25,5 +25,6 @@ Treat these as P1:
 - **Wrong numbers.** Warm-ups, unchecked sets and cardio never count toward weight lifted or records. Weeks start on Monday.
 - **Slow screens.** No walking the full workout history inside a view's `body`. Compute it in `TrainingIndex`, which is rebuilt only when saved data changes.
 - **Timers.** Rest and workout clocks come from saved dates, never from counting ticks, so they stay right while the phone is locked.
+- **Secrets.** No keys, tokens, signing files or personal workout backups in any commit. The app needs none today. If that changes, keep them in a file `.gitignore` covers, or in GitHub Actions secrets, and never in the app itself.
 - **Privacy.** No network calls, analytics or logging of workout or body data.
 - **Accessibility.** Icon-only buttons need a label, touch targets are at least 44 points, and motion respects Reduce Motion.
