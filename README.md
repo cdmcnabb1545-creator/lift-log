@@ -25,4 +25,9 @@ To look around with sample workouts, turn on the `-demo` argument in the scheme.
 ## Next
 
 - Apple Watch app with heart rate (needs HealthKit and a real watch to test)
-- Food log. Meals imported from the web version are kept but not shown yet.
+
+## Backlog
+
+Not in the first build.
+
+- Food log: calories, protein, carbs and fat, a daily total against targets, and one-tap re-logging. Meals imported from the web version are kept but not shown yet.
