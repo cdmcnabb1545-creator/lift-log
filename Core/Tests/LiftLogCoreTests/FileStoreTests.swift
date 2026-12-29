@@ -68,13 +68,19 @@ struct FileStoreTests {
             try? files.removeItem(at: active)
             try files.createDirectory(at: active.appendingPathComponent("x"), withIntermediateDirectories: true)
         }
+        // Loading can write too, so that has to be over before the next step.
+        func reopened() -> FileStore.Loaded {
+            let fresh = FileStore(folder: folder), loaded = fresh.load()
+            fresh.waitUntilSaved()
+            return loaded
+        }
         try block()
         var data = AppData()
         #expect(store.replace(with: data, open: open))
         data.settings.weeklyGoal = 6
         store.save(data); store.save(active: open); store.save(data); store.waitUntilSaved()
         try files.removeItem(at: active)
-        var loaded = FileStore(folder: folder).load()
+        var loaded = reopened()
         #expect(loaded.active == open && loaded.data == data)
 
         // Discarded, before or after it got its own file: it stays gone.
@@ -83,7 +89,7 @@ struct FileStoreTests {
             #expect(store.replace(with: data, open: open))
             if !blocked { try files.removeItem(at: active); store.save(active: open) }
             store.save(active: nil); store.waitUntilSaved()
-            loaded = FileStore(folder: folder).load()
+            loaded = reopened()
             #expect(loaded.active == nil && loaded.data == data)
         }
 
@@ -93,8 +99,85 @@ struct FileStoreTests {
         data.workouts = [open.finished(at: Date(timeIntervalSince1970: 90))]
         #expect(store.saveNow(data))
         store.save(active: nil); store.waitUntilSaved()
-        loaded = FileStore(folder: folder).load()
+        loaded = reopened()
         #expect(loaded.active == nil && loaded.data == data)
+    }
+
+    /// Random saves, imports, finishes and discards, while each file randomly fails to write. After every step a fresh copy
+    /// of the app must load what this one was told is saved.
+    @Test(arguments: 0..<80) func nothingIsLostWhenWritesFail(seed: UInt64) throws {
+        final class Disk: @unchecked Sendable { var full: Set<String> = [] }
+        struct Full: Error {}
+        struct Dice: RandomNumberGenerator {
+            var state: UInt64
+            mutating func next() -> UInt64 {
+                state &+= 0x9E37_79B9_7F4A_7C15
+                var z = state
+                z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+                z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+                return z ^ (z >> 31)
+            }
+        }
+        let disk = Disk(), files = FileManager.default, copy = folder.appendingPathExtension("copy")
+        var dice = Dice(state: seed), store = FileStore(folder: folder), made = 0
+        func attach() { store.writeFile = { if disk.full.contains($1.lastPathComponent) { throw Full() }; try $0.write(to: $1, options: .atomic) } }
+        func workout() -> Workout {
+            made += 1
+            var set = WorkoutSet(weight: 100, reps: 5); set.done = true
+            return Workout(id: "w\(made)", name: "0", startedAt: Date(timeIntervalSince1970: Double(made) * 100), entries: [Entry(exerciseId: "bench", sets: [set])])
+        }
+        attach()
+        var data = AppData(), active: Workout?, dataSaved = true, activeSaved = true, log: [String] = []
+        store.save(data)
+        for _ in 0..<40 {
+            disk.full = []
+            if Int.random(in: 0..<3, using: &dice) == 0 { disk.full.insert("liftlog.json") }
+            if Int.random(in: 0..<3, using: &dice) == 0 { disk.full.insert("active-workout.json") }
+            let logFull = disk.full.contains("liftlog.json"), activeFull = disk.full.contains("active-workout.json")
+            let step = Int.random(in: 0..<7, using: &dice)
+            switch step {
+            case 0:
+                data.settings.weeklyGoal = data.settings.weeklyGoal % 14 + 1
+                store.save(data); dataSaved = !logFull
+                if active == nil, dataSaved { activeSaved = true }
+            case 1:
+                active = active ?? workout()
+                active!.name += "1"
+                store.save(active: active); activeSaved = !activeFull
+            case 2:
+                // With a full disk an imported workout's copy stays in the log until the next write that works. Until then it
+                // could open again, or land in history if another workout is open.
+                if active != nil, logFull { activeSaved = false; dataSaved = false } else if active != nil { activeSaved = true }
+                active = nil; store.save(active: nil)
+            case 3:
+                guard let open = active else { continue }
+                var new = data
+                new.workouts.append(open.finished(at: open.startedAt.addingTimeInterval(50)))
+                let saved = store.saveNow(new)
+                #expect(saved == !logFull)
+                if saved { data = new; dataSaved = true; active = nil; activeSaved = true; store.save(active: nil) }
+            case 4, 5:
+                var new = AppData()
+                new.workouts = [workout().finished(at: Date(timeIntervalSince1970: Double(made) * 100 + 50))]
+                let open = active == nil && step == 4 ? workout() : nil
+                let saved = store.replace(with: new, open: open)
+                #expect(saved == !logFull)
+                if saved { data = new; dataSaved = true; if let open { active = open; activeSaved = true } else if active == nil { activeSaved = true } }
+            default:
+                // The app is closed and opened again, when it holds nothing that is not on the disk.
+                guard dataSaved, activeSaved else { continue }
+                store.waitUntilSaved(); store = FileStore(folder: folder); attach(); _ = store.load()
+            }
+            log.append("\(step)\(logFull ? "L" : "")\(activeFull ? "A" : "")")
+            store.waitUntilSaved()
+            try? files.removeItem(at: copy)
+            try files.copyItem(at: folder, to: copy)
+            let fresh = FileStore(folder: copy), loaded = fresh.load()
+            fresh.waitUntilSaved()
+            if dataSaved { #expect(loaded.data == data, "\(log)") }
+            if activeSaved { #expect(loaded.active == active, "\(log)") }
+            if (dataSaved && loaded.data != data) || (activeSaved && loaded.active != active) { return }
+        }
     }
 
     @Test func aFileThatCannotBeReadYetIsNeverReplaced() throws {

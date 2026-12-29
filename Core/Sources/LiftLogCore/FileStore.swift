@@ -25,6 +25,8 @@ public final class FileStore: @unchecked Sendable {
     /// Nothing is written while it is true, so the real log cannot be replaced by an empty one.
     public private(set) var isLocked = false
     public static let lockedMessage = "Your saved log can't be opened right now. Nothing has been changed. Close Lift Log and open it again."
+    /// Replaced in tests to act out a full disk.
+    var writeFile: @Sendable (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) }
     public var onError: (@Sendable (String) -> Void)?
 
     public init(folder: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]) {
@@ -52,11 +54,9 @@ public final class FileStore: @unchecked Sendable {
         if out.data.workouts.contains(where: { $0.finishedAt == nil }) {
             // An import was cut short. See `replace`.
             var all = out.data
-            if let next = all.takeOpenWorkout(replacing: out.data, current: out.active) {
-                out.active = next
-                queue.sync { unsettled = next; carrying = all }
-                save(active: next)
-            }
+            let next = all.takeOpenWorkout(replacing: out.data, current: out.active)
+            queue.sync { unsettled = next; carrying = all }
+            if let next { out.active = next; save(active: next) }
             out.data = all
             save(all)
         }
@@ -97,7 +97,7 @@ public final class FileStore: @unchecked Sendable {
         var all = data, copied = false
         if let unsettled, !all.workouts.contains(where: { $0.id == unsettled.id }) { all.workouts.append(unsettled); copied = true }
         if copied || carrying != nil { carrying = data }
-        try Backup.encoder().encode(all).write(to: dataURL, options: .atomic)
+        try writeFile(Backup.encoder().encode(all), dataURL)
         if !copied { carrying = nil }
     }
 
@@ -108,7 +108,7 @@ public final class FileStore: @unchecked Sendable {
     }
 
     private func writeActive(_ open: Workout) throws {
-        try Backup.encoder().encode(open).write(to: activeURL, options: .atomic)
+        try writeFile(Backup.encoder().encode(open), activeURL)
         try settle()
     }
 
@@ -119,7 +119,18 @@ public final class FileStore: @unchecked Sendable {
     /// Waits for the disk and says whether the log is safely there. Anything already waiting is written first.
     public func saveNow(_ data: AppData) -> Bool {
         guard !isLocked else { return false }
-        return queue.sync { (try? writeLog(data)) != nil }
+        return queue.sync { commit(data) }
+    }
+
+    /// Writes the log, or leaves everything as it was. The caller keeps its old data when this fails, so the new data must not
+    /// be picked up by a later write.
+    private func commit(_ data: AppData, open: Workout? = nil) -> Bool {
+        let before = (unsettled, carrying)
+        if let open { unsettled = open }
+        do { try writeLog(data); return true } catch {
+            (unsettled, carrying) = before
+            return false
+        }
     }
 
     /// Swaps in an imported backup, and says whether it is safely on the disk. The first write holds everything in one file,
@@ -128,9 +139,7 @@ public final class FileStore: @unchecked Sendable {
         guard let open else { return saveNow(data) }
         guard !isLocked else { return false }
         return queue.sync {
-            let before = unsettled
-            unsettled = open
-            guard (try? writeLog(data)) != nil else { unsettled = before; return false }
+            guard commit(data, open: open) else { return false }
             attempt { try writeActive(open) }
             return true
         }
