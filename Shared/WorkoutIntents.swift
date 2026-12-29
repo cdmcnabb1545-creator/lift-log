@@ -3,6 +3,8 @@ import AppIntents
 /// Something a Live Activity button asks the app to do.
 enum WorkoutAction: Sendable {
     case completeSet(String)
+    /// From the Watch, where the numbers can be changed first.
+    case logSet(String, weight: Double?, reps: Int)
     case skipRest
 }
 

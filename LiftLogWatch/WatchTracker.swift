@@ -17,6 +17,9 @@ final class WatchTracker: NSObject {
     /// The set waiting for the iPhone to confirm it.
     private(set) var pendingSet: String?
     var problem: String?
+    /// Numbers changed on the Watch for the next set, until it is checked off.
+    var draft: WorkoutSet?
+    var editing = false
 
     @ObservationIgnored private let health = HKHealthStore()
     @ObservationIgnored private var session: HKWorkoutSession?
@@ -118,7 +121,7 @@ final class WatchTracker: NSObject {
 
     private func reset() {
         session = nil; builder = nil; running = false
-        state = nil; bpm = nil; calories = 0; outbox = []; pendingSet = nil
+        state = nil; bpm = nil; calories = 0; outbox = []; pendingSet = nil; draft = nil; editing = false
         lastWorkoutId = nil
         restTask?.cancel(); quiet?.cancel()
     }
@@ -162,10 +165,14 @@ final class WatchTracker: NSObject {
         }
     }
 
+    /// The next set as it will be logged.
+    var nextSet: WorkoutSet? { draft ?? state?.next?.set }
+
     func completeSet() {
-        guard let id = state?.setId, pendingSet == nil else { return }
-        pendingSet = id
-        ask(.completeSet(id), set: id)
+        guard let set = nextSet, pendingSet == nil else { return }
+        guard let reps = set.reps, reps > 0 else { editing = true; return }
+        pendingSet = set.id
+        ask(.completeSet(set.id, weight: set.weight, reps: reps), set: set.id)
     }
 
     func skipRest() { ask(.skipRest) }
@@ -196,7 +203,9 @@ final class WatchTracker: NSObject {
         case .state(let new):
             guard new.replaces(state) else { return }
             if let old = state, new.doneSets > old.doneSets { WKInterfaceDevice.current().play(.success) }
-            if new.setId != pendingSet || new.doneSets != state?.doneSets { pendingSet = nil }
+            if new.next?.set.id != pendingSet || new.doneSets != state?.doneSets { pendingSet = nil }
+            // The iPhone moved on or changed the numbers itself.
+            if new.next?.set != state?.next?.set { draft = nil; editing = false }
             let oldEnd = state?.restEnd
             state = new
             lastWorkoutId = new.workoutId
@@ -219,9 +228,12 @@ final class WatchTracker: NSObject {
     func demo() {
         let now = Date()
         state = WatchState(workoutId: "demo", version: 1, name: "Push", startedAt: now.addingTimeInterval(-1264), exercise: "Bench Press",
-                           nextSet: "Set 3 of 4  ·  185 lb × 5 reps", setId: "s", doneSets: 5, totalSets: 18,
+                           next: WatchSet(set: WorkoutSet(id: "s", weight: 185, reps: 5),
+                                          exercise: Exercise(id: "bench", name: "Bench Press", muscle: .chest), place: "Set 3 of 4", step: 5),
+                           doneSets: 5, totalSets: 18,
                            restStart: now.addingTimeInterval(-35), restEnd: now.addingTimeInterval(85), maxRate: 190)
         bpm = 142; calories = 212; running = true
+        editing = ProcessInfo.processInfo.arguments.contains("-edit")
     }
 }
 

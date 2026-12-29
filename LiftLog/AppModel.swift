@@ -221,9 +221,13 @@ final class AppModel {
     @discardableResult
     func toggle(_ setId: String) -> Bool {
         guard var w = active, let set = w.toggleSet(setId) else { return false }
+        setChanged(set, in: w)
+        return true
+    }
+
+    private func setChanged(_ set: WorkoutSet, in w: Workout) {
         setActive(w)
         if set.done && set.type != .warmup { startRest(data.settings.restSeconds) }
-        return true
     }
 
     /// Runs a Live Activity button, then waits until it is saved and shown, because iOS may suspend the app right after.
@@ -232,6 +236,8 @@ final class AppModel {
         case .completeSet(let id):
             // A stale button can name a set that is already done. Leave that one alone.
             if let next = active?.nextSet, next.entry.sets[next.index].id == id { toggle(id) }
+        case .logSet(let id, let weight, let reps):
+            if var w = active, let set = w.completeNext(id, weight: weight, reps: reps) { setChanged(set, in: w) }
         case .skipRest: stopRest()
         }
         flush()
@@ -314,9 +320,16 @@ final class AppModel {
         let state = liveState()
         live.sync(active, state: state)
         guard let w = active, let state else { return }
-        watch.update(WatchState(workoutId: w.id, name: w.name, startedAt: w.startedAt, exercise: state.exercise, nextSet: state.nextSet,
-                                setId: state.setId, doneSets: state.doneSets, totalSets: state.totalSets,
+        watch.update(WatchState(workoutId: w.id, name: w.name, startedAt: w.startedAt, exercise: state.exercise, next: watchSet(w),
+                                doneSets: state.doneSets, totalSets: state.totalSets,
                                 restStart: state.restStart, restEnd: state.restEnd, maxRate: maxHeartRate))
+    }
+
+    private func watchSet(_ w: Workout) -> WatchSet? {
+        w.nextSet.map { entry, i in
+            let ex = exercise(entry.exerciseId)
+            return WatchSet(set: entry.sets[i], exercise: ex, place: entry.place(of: i), step: ex.isCardio ? 0.1 : data.settings.increment)
+        }
     }
 
     /// iOS limits how often a Live Activity may change, so heart rate updates it every ten seconds at most.

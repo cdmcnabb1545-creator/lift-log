@@ -349,7 +349,7 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
     }
     @Test func watchCatchesUpAfterBeingOutOfReach() {
         func state(_ id: String, _ v: Int) -> WatchState {
-            WatchState(workoutId: id, version: v, name: "Push", startedAt: start, exercise: "Bench Press", nextSet: "Set 1 of 3", setId: "s",
+            WatchState(workoutId: id, version: v, name: "Push", startedAt: start, exercise: "Bench Press", next: nil,
                        doneSets: 0, totalSets: 3, restStart: nil, restEnd: nil, maxRate: 190)
         }
         let now = state("b", 4), saved = { (id: String) in id == "a" }
@@ -363,7 +363,7 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
         #expect(state("b", 5).replaces(now) && !state("b", 3).replaces(now) && state("c", 1).replaces(now) && now.replaces(nil))
     }
     @Test func messagesRoundTrip() throws {
-        let sent: [WatchMessage] = [.beats([beat(1.25, 140)], calories: 3.5, workoutId: nil, version: 2), .completeSet("x"), .skipRest]
+        let sent: [WatchMessage] = [.beats([beat(1.25, 140)], calories: 3.5, workoutId: nil, version: 2), .completeSet("x", weight: 187.5, reps: 5), .completeSet("y", weight: nil, reps: 9), .skipRest]
         #expect(try JSONDecoder().decode([WatchMessage].self, from: JSONEncoder().encode(sent)) == sent)
         let finish = PhoneMessage.finish(workoutId: "a", save: true)
         #expect(try JSONDecoder().decode(PhoneMessage.self, from: JSONEncoder().encode(finish)) == finish)
@@ -436,5 +436,22 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
         let now = Date(timeIntervalSince1970: 1000)
         #expect(WatchSync.ranOut(now.addingTimeInterval(0.4), now: now) && WatchSync.ranOut(now.addingTimeInterval(-3), now: now))
         #expect(!WatchSync.ranOut(now.addingTimeInterval(30), now: now) && !WatchSync.ranOut(nil, now: now))
+    }
+
+    @Test func watchChangesTheNextSet() {
+        let bench = Exercise(id: "bench", name: "Bench Press", muscle: .chest)
+        let next = WatchSet(set: WorkoutSet(id: "a", weight: 187.5, reps: 5), exercise: bench, place: "Set 1 of 2", step: 5)
+        #expect(next.line() == "Set 1 of 2  ·  187.5 lb × 5 reps" && next.edited(weightClicks: 0, repClicks: 0) == next.set)
+        let more = next.edited(weightClicks: 1, repClicks: -9)
+        #expect(more.weight == 192.5 && more.reps == 1 && next.line(more) == "Set 1 of 2  ·  192.5 lb × 1 rep")
+        #expect(next.edited(weightClicks: -99, repClicks: 0).weight == nil)
+        let blank = WatchSet(set: WorkoutSet(id: "a"), exercise: bench, place: "Set 1 of 1", step: 0.1)
+        #expect(blank.line() == "Set 1 of 1" && blank.edited(weightClicks: 3, repClicks: 8).weight == 0.3)
+
+        var w = Workout(name: "Push", entries: [Entry(exerciseId: "bench", sets: [next.set, WorkoutSet(id: "b")])])
+        #expect(w.completeNext("b", weight: 1, reps: 1) == nil && w.completeNext("a", weight: 1, reps: 0) == nil && w.doneSets == 0)
+        #expect(w.completeNext("a", weight: 192.5, reps: 4)?.done == true)
+        // The next blank set takes the numbers that were really lifted, and the same message again changes nothing.
+        #expect(w.entries[0].sets[1].weight == 192.5 && w.entries[0].sets[1].reps == 4 && w.completeNext("a", weight: 1, reps: 1) == nil)
     }
 }

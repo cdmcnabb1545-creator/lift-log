@@ -42,6 +42,10 @@ print(found[-1]["udid"] if found else "")')
 xcrun simctl boot "$device" || true
 xcrun simctl bootstatus "$device" -b
 xcrun simctl install "$device" "$app/Watch/LiftLogWatch.app"
+xcrun simctl launch "$device" "$id" -demo -edit
+sleep 8
+xcrun simctl io "$device" screenshot "$out/watch-edit.png"
+xcrun simctl terminate "$device" "$id"
 pid=$(xcrun simctl launch "$device" "$id" -demo | awk '{print $2}')
 sleep 8
 xcrun simctl io "$device" screenshot "$out/watch.png"

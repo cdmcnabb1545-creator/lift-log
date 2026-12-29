@@ -52,10 +52,17 @@ private struct WorkoutPage: View {
         VStack(alignment: .leading, spacing: 6) {
             HeartLine()
             if let s = tracker.state {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(s.exercise).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
-                    Text(s.nextSet).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                Button { tracker.editing = true } label: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(s.exercise).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(s.next?.line(tracker.draft) ?? "All sets done").font(.caption)
+                            .foregroundStyle(tracker.draft == nil ? Color.secondary : accent).lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .disabled(s.next == nil)
+                .accessibilityHint("Changes the weight and reps")
                 Spacer(minLength: 0)
                 // Redraws when rest runs out, even if the iPhone is out of reach.
                 TimelineView(.explicit([s.restEnd ?? .distantPast])) { _ in controls(s) }
@@ -66,6 +73,9 @@ private struct WorkoutPage: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .sheet(isPresented: Bindable(tracker).editing) {
+            if let next = tracker.state?.next { SetEditor(next: next) }
+        }
     }
 
     @ViewBuilder private func controls(_ s: WatchState) -> some View {
@@ -81,18 +91,68 @@ private struct WorkoutPage: View {
                     .frame(maxWidth: .infinity)
                 }
             }
-            if s.setId != nil {
+            if s.next != nil {
                 Button { tracker.completeSet() } label: {
-                    Text("Done").font(.headline).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
+                    Text((tracker.nextSet?.reps ?? 0) > 0 ? "Done" : "Enter reps").font(.headline).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(tracker.pendingSet != nil)
                 .doubleTap()
             }
         }
-        if s.setId == nil, s.doneSets < s.totalSets {
-            Text("Enter reps on your iPhone.").font(.caption).foregroundStyle(.secondary)
+    }
+}
+
+/// Changes the next set with the Digital Crown or the buttons.
+private struct SetEditor: View {
+    private enum Field { case weight, reps }
+    @Environment(WatchTracker.self) private var tracker
+    let next: WatchSet
+    @State private var field = Field.weight
+    @State private var weightClicks = 0.0
+    @State private var repClicks = 0.0
+
+    var body: some View {
+        let set = next.edited(weightClicks: Int(weightClicks.rounded()), repClicks: Int(repClicks.rounded()))
+        VStack(spacing: 8) {
+            HStack(spacing: 6) {
+                box(.weight, set.weight.map(Format.number) ?? "–", next.exercise.weightLabel, $weightClicks)
+                box(.reps, set.reps.map(String.init) ?? "–", next.exercise.repsLabel, $repClicks)
+            }
+            HStack(spacing: 6) {
+                Button { clicks.wrappedValue -= 1 } label: { Image(systemName: "minus") }.accessibilityLabel("Less")
+                Button { clicks.wrappedValue += 1 } label: { Image(systemName: "plus") }.accessibilityLabel("More")
+            }
         }
+        .focusable()
+        .digitalCrownRotation(clicks, from: -400, through: 400, by: 1, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
+        .onAppear {
+            // Opening it again carries on from the numbers already changed.
+            if let draft = tracker.draft {
+                weightClicks = (((draft.weight ?? 0) - (next.set.weight ?? 0)) / next.step).rounded()
+                repClicks = Double((draft.reps ?? 0) - (next.set.reps ?? 0))
+            }
+            if (next.set.reps ?? 0) == 0 { field = .reps }
+        }
+        .onChange(of: set) { _, new in tracker.draft = new == next.set ? nil : new }
+    }
+
+    private var clicks: Binding<Double> { field == .weight ? $weightClicks : $repClicks }
+
+    private func box(_ kind: Field, _ value: String, _ label: String, _ clicks: Binding<Double>) -> some View {
+        Button { field = kind } label: {
+            VStack(spacing: 0) {
+                Text(value).font(.title3.weight(.bold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6)
+                Text(label).font(.caption2).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.12)))
+            .overlay { if field == kind { RoundedRectangle(cornerRadius: 12).strokeBorder(accent, lineWidth: 2) } }
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label).accessibilityValue(value)
+        .accessibilityAdjustableAction { clicks.wrappedValue += $0 == .increment ? 1 : -1 }
     }
 }
 

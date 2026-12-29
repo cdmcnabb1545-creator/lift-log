@@ -137,7 +137,7 @@ final class WatchLink: NSObject {
         // Until the saved files are readable, an open workout looks like none, and the Watch would be told to stop.
         guard store?.isLocked != true else { return }
         switch message {
-        case .completeSet(let id): await onAction?(.completeSet(id))
+        case .completeSet(let id, let weight, let reps): await onAction?(.logSet(id, weight: weight, reps: reps))
         case .skipRest: await onAction?(.skipRest)
         case .beats(let samples, let total, let id, let version):
             if enabled, WatchSync.accepts(showing: id, current: state) {
