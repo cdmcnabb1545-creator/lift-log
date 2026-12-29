@@ -16,6 +16,11 @@ public final class FileStore: @unchecked Sendable {
     /// Heartbeats of the last finished workout, kept until the Watch has sent the rest.
     private var lateHeartURL: URL { folder.appendingPathComponent("heart-finished.json") }
     private var activeURL: URL { folder.appendingPathComponent("active-workout.json") }
+    /// An imported open workout that has not reached its own file yet. Until it does, every write of the log carries a copy
+    /// of it, and `load` picks it up from there. Only touched on `queue`.
+    private var unsettled: Workout?
+    /// The newest log, while the one on the disk may still hold a copy of an open workout. Only touched on `queue`.
+    private var carrying: AppData?
     /// True when iOS would not hand over a saved file, such as before the first unlock after a restart.
     /// Nothing is written while it is true, so the real log cannot be replaced by an empty one.
     public private(set) var isLocked = false
@@ -47,7 +52,11 @@ public final class FileStore: @unchecked Sendable {
         if out.data.workouts.contains(where: { $0.finishedAt == nil }) {
             // An import was cut short. See `replace`.
             var all = out.data
-            if let next = all.takeOpenWorkout(replacing: out.data, current: out.active) { out.active = next; save(active: next) }
+            if let next = all.takeOpenWorkout(replacing: out.data, current: out.active) {
+                out.active = next
+                queue.sync { unsettled = next; carrying = all }
+                save(active: next)
+            }
             out.data = all
             save(all)
         }
@@ -79,33 +88,62 @@ public final class FileStore: @unchecked Sendable {
         }
     }
 
-    public func save(_ data: AppData) { write(data, to: dataURL) }
+    public func save(_ data: AppData) {
+        guard !isLocked else { return }
+        queue.async { [self] in attempt { try writeLog(data) } }
+    }
+
+    private func writeLog(_ data: AppData) throws {
+        var all = data, copied = false
+        if let unsettled, !all.workouts.contains(where: { $0.id == unsettled.id }) { all.workouts.append(unsettled); copied = true }
+        if copied || carrying != nil { carrying = data }
+        try Backup.encoder().encode(all).write(to: dataURL, options: .atomic)
+        if !copied { carrying = nil }
+    }
+
+    /// The open workout has its own file, or is gone, so its copy is taken out of the log. Otherwise it could open again later.
+    private func settle() throws {
+        unsettled = nil
+        if let carrying { try writeLog(carrying) }
+    }
+
+    private func writeActive(_ open: Workout) throws {
+        try Backup.encoder().encode(open).write(to: activeURL, options: .atomic)
+        try settle()
+    }
+
+    private func attempt(_ work: () throws -> Void) {
+        do { try work() } catch { onError?("Could not save your log: \(error.localizedDescription)") }
+    }
 
     /// Waits for the disk and says whether the log is safely there. Anything already waiting is written first.
     public func saveNow(_ data: AppData) -> Bool {
         guard !isLocked else { return false }
-        return queue.sync {
-            do { try Backup.encoder().encode(data).write(to: dataURL, options: .atomic); return true } catch { return false }
-        }
+        return queue.sync { (try? writeLog(data)) != nil }
     }
 
     /// Swaps in an imported backup, and says whether it is safely on the disk. The first write holds everything in one file,
     /// the open workout with the exercises it uses, so `load` can finish the job if the app stops before the last one.
     public func replace(with data: AppData, open: Workout?) -> Bool {
         guard let open else { return saveNow(data) }
-        var all = data
-        all.workouts.append(open)
-        guard saveNow(all) else { return false }
+        guard !isLocked else { return false }
         return queue.sync {
-            do {
-                try Backup.encoder().encode(open).write(to: activeURL, options: .atomic)
-                try Backup.encoder().encode(data).write(to: dataURL, options: .atomic)
-            } catch { onError?("Could not save your log: \(error.localizedDescription)") }
+            let before = unsettled
+            unsettled = open
+            guard (try? writeLog(data)) != nil else { unsettled = before; return false }
+            attempt { try writeActive(open) }
             return true
         }
     }
 
-    public func save(active: Workout?) { write(active, orRemove: activeURL) }
+    public func save(active: Workout?) {
+        guard !isLocked else { return }
+        queue.async { [self] in
+            if let active { attempt { try writeActive(active) }; return }
+            try? FileManager.default.removeItem(at: activeURL)
+            attempt { try settle() }
+        }
+    }
     public func save(rest: RestTimer?) { write(rest, orRemove: restURL) }
     public func save(heart: HeartLog?) { write(heart, orRemove: heartURL) }
     public func save(lateHeart: HeartLog?) { write(lateHeart, orRemove: lateHeartURL) }

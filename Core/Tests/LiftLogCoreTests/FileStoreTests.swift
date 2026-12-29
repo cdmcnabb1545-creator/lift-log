@@ -59,6 +59,44 @@ struct FileStoreTests {
         #expect(loaded.active == open && loaded.data == data)
     }
 
+    @Test func anImportedWorkoutIsKeptUntilItHasItsOwnFile() throws {
+        let store = filled(), active = folder.appendingPathComponent("active-workout.json"), files = FileManager.default
+        var set = WorkoutSet(weight: 100, reps: 5); set.done = true
+        let open = Workout(id: "new", name: "New", startedAt: Date(timeIntervalSince1970: 50), entries: [Entry(exerciseId: "bench", sets: [set])])
+        // A folder with something in it cannot be replaced by a file, so writing the open workout fails.
+        func block() throws {
+            try? files.removeItem(at: active)
+            try files.createDirectory(at: active.appendingPathComponent("x"), withIntermediateDirectories: true)
+        }
+        try block()
+        var data = AppData()
+        #expect(store.replace(with: data, open: open))
+        data.settings.weeklyGoal = 6
+        store.save(data); store.save(active: open); store.save(data); store.waitUntilSaved()
+        try files.removeItem(at: active)
+        var loaded = FileStore(folder: folder).load()
+        #expect(loaded.active == open && loaded.data == data)
+
+        // Discarded, before or after it got its own file: it stays gone.
+        for blocked in [true, false] {
+            try block()
+            #expect(store.replace(with: data, open: open))
+            if !blocked { try files.removeItem(at: active); store.save(active: open) }
+            store.save(active: nil); store.waitUntilSaved()
+            loaded = FileStore(folder: folder).load()
+            #expect(loaded.active == nil && loaded.data == data)
+        }
+
+        // Finished before it ever had a file: it is in history once and does not open again.
+        try block()
+        #expect(store.replace(with: data, open: open))
+        data.workouts = [open.finished(at: Date(timeIntervalSince1970: 90))]
+        #expect(store.saveNow(data))
+        store.save(active: nil); store.waitUntilSaved()
+        loaded = FileStore(folder: folder).load()
+        #expect(loaded.active == nil && loaded.data == data)
+    }
+
     @Test func aFileThatCannotBeReadYetIsNeverReplaced() throws {
         let store = filled(), kept = folder.appendingPathComponent("kept"), files = FileManager.default
         let count = store.load().data.workouts.count

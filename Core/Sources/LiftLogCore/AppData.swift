@@ -73,7 +73,9 @@ public struct AppData: Codable, Hashable, Sendable {
     public mutating func takeOpenWorkout(replacing old: AppData, current: Workout?) -> Workout? {
         var open = workouts.filter { $0.finishedAt == nil }.sorted { $0.startedAt < $1.startedAt }
         workouts.removeAll { $0.finishedAt == nil }
-        open.removeAll { $0.id == current?.id }
+        // Already open here, or already finished.
+        let settled = Set(workouts.map(\.id) + [current?.id].compactMap { $0 })
+        open.removeAll { settled.contains($0.id) }
         let next = current == nil ? open.popLast() : nil
         workouts += open.map { $0.finished(at: $0.startedAt) }.filter { !$0.entries.isEmpty }
         // The workout still open here may use an exercise the backup does not have.
