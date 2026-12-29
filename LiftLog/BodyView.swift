@@ -18,6 +18,7 @@ struct BodyView: View {
                             Stat(Format.number(last.weight), "lb now")
                             Stat((last.weight > first.weight ? "+" : "") + Format.number(Strength.round1(last.weight - first.weight)), "lb change")
                             if let fat = last.bodyFat { Stat("\(Format.number(fat))%", "body fat") }
+                            if let muscle = last.muscle { Stat(Format.number(muscle), "lb muscle") }
                         }
                         if entries.count > 1 {
                             Chart(entries.suffix(90)) { e in
@@ -69,6 +70,7 @@ struct BodyView: View {
                                 Spacer()
                                 Text("\(Format.number(e.weight)) lb").monospacedDigit()
                                 if let fat = e.bodyFat { Text("\(Format.number(fat))%").foregroundStyle(.secondary).monospacedDigit() }
+                                if let muscle = e.muscle { Text("\(Format.number(muscle)) lb muscle").foregroundStyle(.secondary).monospacedDigit() }
                                 Menu {
                                     Button("Delete", systemImage: "trash", role: .destructive) { model.change { $0.bodyweights.removeAll { $0.id == e.id } } }
                                 } label: { Image(systemName: "ellipsis").frame(width: 44, height: 36).contentShape(Rectangle()) }
@@ -80,7 +82,7 @@ struct BodyView: View {
                 }
             }
             .navigationTitle("Body")
-            .sheet(isPresented: $logging) { LogWeightView(last: entries.last).presentationDetents([.medium]) }
+            .sheet(isPresented: $logging) { LogWeightView().presentationDetents([.medium]) }
         }
     }
 }
@@ -91,15 +93,17 @@ private struct LogWeightView: View {
     @State private var date = Date()
     @State private var weight: Double?
     @State private var fat: Double?
-
-    init(last: BodyEntry?) { _weight = State(initialValue: last?.weight) }
+    @State private var muscle: Double?
 
     var body: some View {
         NavigationStack {
             Form {
-                DatePicker("Date", selection: $date, in: ...Date(), displayedComponents: .date)
-                LabeledContent("Weight (lb)") { NumberField(value: $weight, label: "Weight in pounds").frame(width: 100) }
-                LabeledContent("Body fat (%)") { NumberField(value: $fat, placeholder: "Optional", label: "Body fat percent").frame(width: 100) }
+                Section {
+                    DatePicker("Date", selection: $date, in: ...Date(), displayedComponents: .date)
+                    field("Weight (lb)", $weight, hint: model.data.lastBody { $0.weight }, label: "Weight in pounds")
+                    field("Body fat (%)", $fat, hint: model.data.lastBody { $0.bodyFat }, label: "Body fat percent, optional")
+                    field("Muscle (lb)", $muscle, hint: model.data.lastBody { $0.muscle }, label: "Muscle in pounds, optional")
+                } footer: { Text("Gray numbers are your last entry. Body fat and muscle are optional.") }
             }
             .navigationTitle("Log weight")
             .navigationBarTitleDisplayMode(.inline)
@@ -107,18 +111,19 @@ private struct LogWeightView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        let entry = BodyEntry(date: DayKey.string(date), weight: weight ?? 0, bodyFat: fat.flatMap { (1...75).contains($0) ? $0 : nil })
-                        // One entry a day: logging again replaces it.
-                        model.change { d in
-                            d.bodyweights.removeAll { $0.date == entry.date }
-                            d.bodyweights.append(entry)
-                        }
+                        let entry = BodyEntry(date: DayKey.string(date), weight: weight ?? 0, bodyFat: fat.flatMap { (1...75).contains($0) ? $0 : nil },
+                                              muscle: muscle.flatMap { $0 > 0 ? $0 : nil })
+                        model.change { $0.logBody(entry) }
                         dismiss()
                     }
                     .disabled((weight ?? 0) <= 0)
                 }
             }
         }
+    }
+
+    private func field(_ title: String, _ value: Binding<Double?>, hint: String, label: String) -> some View {
+        LabeledContent(title) { NumberField(value: value, placeholder: hint, label: label).frame(width: 100) }
     }
 }
 

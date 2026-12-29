@@ -226,6 +226,26 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
         let f = w.finished(at: now.addingTimeInterval(600))
         #expect(f.entries.count == 1 && f.doneSets == 1 && f.minutes == 10)
     }
+    @Test func shortWorkoutsCountAsOneMinute() {
+        #expect(workout(0, [("bench", [set(1, 1)])], minutes: 0.2).minutes == 1)
+        #expect(workout(0, [("bench", [set(1, 1)])], minutes: 42).minutes == 42)
+        #expect(workout(0, [("bench", [set(1, 1, .warmup)])], minutes: 0.2).minutes == 0)
+        #expect(Workout(name: "open", startedAt: now, entries: [Entry(exerciseId: "bench", sets: [set(1, 1)])]).minutes == 0)
+    }
+    @Test func bodyLogKeepsValuesAndHints() throws {
+        var d = AppData()
+        #expect(d.lastBody { $0.weight } == "–")
+        d.logBody(BodyEntry(date: "2026-12-20", weight: 184, bodyFat: 17, muscle: 80))
+        d.logBody(BodyEntry(date: "2026-12-22", weight: 183))
+        d.logBody(BodyEntry(date: "2026-12-01", weight: 190))
+        #expect(d.lastBody { $0.weight } == "183" && d.lastBody { $0.muscle } == "80")
+        d.logBody(BodyEntry(date: "2026-12-20", weight: 185, bodyFat: 16))
+        let day = d.bodyweights.filter { $0.date == "2026-12-20" }
+        #expect(day.count == 1 && day[0].weight == 185 && day[0].bodyFat == 16 && day[0].muscle == 80)
+        let web = try JSONDecoder().decode(BodyEntry.self, from: Data(#"{"id":"b","date":"2026-12-20","weight":"184.6","bodyFat":"","muscle":""}"#.utf8))
+        #expect(web.weight == 184.6 && web.bodyFat == nil && web.muscle == nil)
+        #expect(Muscle(saved: "Adductors") == .adductors && Muscle(saved: "Abductors") == .abductors)
+    }
     @Test func formats() {
         #expect(Format.clock(3725) == "1:02:05" && Format.clock(65) == "1:05")
         #expect(Format.short(12_430) == "12.4k" && Format.short(950) == "950")

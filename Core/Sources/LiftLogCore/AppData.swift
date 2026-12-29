@@ -55,6 +55,23 @@ public struct AppData: Codable, Hashable, Sendable {
         meals = try c.decodeIfPresent([JSONValue].self, forKey: .meals) ?? []
         settings = try c.decodeIfPresent(Settings.self, forKey: .settings) ?? Settings()
     }
+
+    /// One entry a day. Logging again updates it, and a field left blank keeps that day's value.
+    public mutating func logBody(_ new: BodyEntry) {
+        var entry = new
+        if let old = bodyweights.last(where: { $0.date == new.date }) {
+            entry.id = old.id
+            entry.bodyFat = new.bodyFat ?? old.bodyFat
+            entry.muscle = new.muscle ?? old.muscle
+        }
+        bodyweights.removeAll { $0.date == entry.date }
+        bodyweights.append(entry)
+    }
+
+    /// The most recent value of one body measurement, for a field's hint. A dash if there is none.
+    public func lastBody(_ value: (BodyEntry) -> Double?) -> String {
+        bodyweights.sorted { $0.date > $1.date }.lazy.compactMap(value).first.map(Format.number) ?? "–"
+    }
 }
 
 public enum Backup {

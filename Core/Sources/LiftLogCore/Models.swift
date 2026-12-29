@@ -21,6 +21,8 @@ public enum Muscle: String, Codable, CaseIterable, Sendable, Hashable, Identifia
         case "Back": self = .lats
         case "Shoulders": self = .sideDelts
         case "Core": self = .abs
+        case "Adductors": self = .adductors
+        case "Abductors": self = .abductors
         default: self = Muscle(rawValue: name) ?? .other
         }
     }
@@ -183,9 +185,11 @@ public struct Workout: Codable, Identifiable, Hashable, Sendable {
 
     public var totalSets: Int { entries.reduce(0) { $0 + $1.sets.count } }
     public var doneSets: Int { entries.reduce(0) { $0 + $1.sets.count(where: \.done) } }
+    /// Whole minutes. A finished workout with a working set counts as at least one.
     public var minutes: Int {
         guard let finishedAt else { return 0 }
-        return max(0, Int((finishedAt.timeIntervalSince(startedAt) / 60).rounded()))
+        let least = entries.contains { $0.sets.contains(where: \.isWorking) } ? 1 : 0
+        return max(least, Int((finishedAt.timeIntervalSince(startedAt) / 60).rounded()))
     }
     /// First exercise with a set still to do.
     public var currentEntry: Entry? { entries.first { !$0.isComplete } }
@@ -235,10 +239,23 @@ public struct BodyEntry: Codable, Identifiable, Hashable, Sendable {
     public var date: String
     public var weight: Double
     public var bodyFat: Double?
+    /// Muscle mass in pounds.
     public var muscle: Double?
 
     public init(id: String = UUID().uuidString, date: String, weight: Double, bodyFat: Double? = nil, muscle: Double? = nil) {
         self.id = id; self.date = date; self.weight = weight; self.bodyFat = bodyFat; self.muscle = muscle
+    }
+    enum CodingKeys: String, CodingKey { case id, date, weight, bodyFat, muscle }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(String.self, forKey: .id)) ?? UUID().uuidString
+        date = try c.decode(String.self, forKey: .date)
+        guard let w = c.looseDouble(.weight) else {
+            throw DecodingError.dataCorruptedError(forKey: .weight, in: c, debugDescription: "Bad weight")
+        }
+        weight = w
+        bodyFat = c.looseDouble(.bodyFat)
+        muscle = c.looseDouble(.muscle)
     }
 }
 
