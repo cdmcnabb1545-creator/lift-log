@@ -144,6 +144,7 @@ struct WorkoutDetailView: View {
                         Stat("\(s.sets)", "sets"); Stat("\(s.minutes)", "minutes")
                     }
                 }
+                if let heart = w.heart { HeartCard(heart: heart) }
                 ForEach(w.entries) { e in
                     let ex = model.exercise(e.exerciseId)
                     Card {

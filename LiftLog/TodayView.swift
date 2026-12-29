@@ -21,6 +21,7 @@ struct TodayView: View {
             Page {
                 suggested
                 todayTotals
+                HealthTodayCard()
                 week
                 recovery
                 routines

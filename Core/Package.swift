@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "LiftLogCore",
-    platforms: [.iOS(.v17), .macOS(.v14)],
+    platforms: [.iOS(.v17), .watchOS(.v10), .macOS(.v14)],
     products: [.library(name: "LiftLogCore", targets: ["LiftLogCore"])],
     targets: [
         .target(name: "LiftLogCore"),

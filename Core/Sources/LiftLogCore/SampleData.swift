@@ -37,7 +37,8 @@ public enum SampleData {
         data.workouts = plan.enumerated().map { i, item in
             Workout(id: "sample\(i)", name: item.1, routineId: item.1.lowercased(), startedAt: day(item.0),
                     finishedAt: day(item.0).addingTimeInterval(Double(55 + i % 3 * 10) * 60),
-                    entries: item.2.map { Entry(exerciseId: $0.0, sets: $0.1) })
+                    entries: item.2.map { Entry(exerciseId: $0.0, sets: $0.1) },
+                    heart: heart(start: day(item.0), minutes: 55 + i % 3 * 10))
         }
         data.bodyweights = [184.6, 184, 183.2, 182.8, 182.4].enumerated().map { i, w in
             BodyEntry(date: DayKey.string(day(21 - i * 5), calendar), weight: w, bodyFat: [17.2, 16.9, 16.6, 16.4, 16.1][i])
@@ -45,5 +46,37 @@ public enum SampleData {
         data.settings.weeklyGoal = 3
         data.settings.heightInches = 70
         return data
+    }
+
+    /// A made-up heart rate that climbs in each set and falls while resting.
+    public static func bpm(second: Int) -> Int {
+        let t = second % 180, climb = Double(min(second, 900)) / 900 * 18
+        let wave = t < 45 ? 104 + Double(t) * 0.95 : 147 - min(Double(t - 45) * 0.42, 43)
+        return Int((wave + climb).rounded())
+    }
+
+    static func heart(start: Date, minutes: Int) -> HeartSummary? {
+        var log = HeartLog(workoutId: "sample")
+        let seconds = minutes * 60
+        log.add(stride(from: 0, to: seconds, by: 5).map { HeartSample(date: start.addingTimeInterval(Double($0)), bpm: bpm(second: $0)) },
+                calories: Double(minutes) * 6.4)
+        for t in stride(from: 45, to: seconds, by: 180) {
+            log.restStarted(at: start.addingTimeInterval(Double(t)))
+            log.restEnded(at: start.addingTimeInterval(Double(t + 120)))
+        }
+        return log.summary(start: start, end: start.addingTimeInterval(Double(seconds)), maxRate: HeartZone.defaultMax)
+    }
+
+    public static func health(now: Date = Date(), calendar: Calendar = .current) -> [HealthMetric: HealthSeries] {
+        let base: [HealthMetric: (Double, Double)] = [.sleep: (7.2, 0.7), .restingHeartRate: (55, 2.5), .heartRateVariability: (58, 9),
+                                                      .steps: (8400, 2200), .cardioFitness: (44.5, 0.6)]
+        return Dictionary(uniqueKeysWithValues: base.map { metric, level in
+            var days: [Date: Double] = [:]
+            for ago in 0..<30 {
+                let day = calendar.startOfDay(for: calendar.date(byAdding: .day, value: -ago, to: now)!)
+                days[day] = level.0 + level.1 * sin(Double(ago) * 1.7 + level.0)
+            }
+            return (metric, HealthSeries(metric, days))
+        })
     }
 }

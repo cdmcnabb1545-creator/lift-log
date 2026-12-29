@@ -176,11 +176,13 @@ public struct Workout: Codable, Identifiable, Hashable, Sendable {
     public var startedAt: Date
     public var finishedAt: Date?
     public var entries: [Entry]
+    /// From an Apple Watch. Nil when none was worn.
+    public var heart: HeartSummary?
 
     public init(id: String = UUID().uuidString, name: String, routineId: String? = nil, startedAt: Date = Date(),
-                finishedAt: Date? = nil, entries: [Entry] = []) {
+                finishedAt: Date? = nil, entries: [Entry] = [], heart: HeartSummary? = nil) {
         self.id = id; self.name = name; self.routineId = routineId
-        self.startedAt = startedAt; self.finishedAt = finishedAt; self.entries = entries
+        self.startedAt = startedAt; self.finishedAt = finishedAt; self.entries = entries; self.heart = heart
     }
 
     public var totalSets: Int { entries.reduce(0) { $0 + $1.sets.count } }
@@ -322,9 +324,11 @@ public struct Settings: Codable, Hashable, Sendable {
     public var split = Split.pushPullLegs
     public var heightInches: Double?
     public var activity = ActivityLevel.moderate
+    /// Set by hand. Nil estimates it from age.
+    public var maxHeartRate: Int?
 
     public init() {}
-    enum CodingKeys: String, CodingKey { case restSeconds, increment, bar, weeklyGoal, split, heightInches, activity }
+    enum CodingKeys: String, CodingKey { case restSeconds, increment, bar, weeklyGoal, split, heightInches, activity, maxHeartRate }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         // Clamped because imported files can hold anything.
@@ -335,6 +339,7 @@ public struct Settings: Codable, Hashable, Sendable {
         split = (try? c.decode(Split.self, forKey: .split)) ?? .pushPullLegs
         heightInches = c.looseDouble(.heightInches).flatMap { (36...96).contains($0) ? $0 : nil }
         activity = (try? c.decode(ActivityLevel.self, forKey: .activity)) ?? .moderate
+        maxHeartRate = c.looseDouble(.maxHeartRate).flatMap { (120...230).contains($0) ? Int($0) : nil }
     }
 }
 

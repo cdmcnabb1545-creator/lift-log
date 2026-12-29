@@ -89,6 +89,7 @@ struct ActiveWorkoutView: View {
                     .accessibilityLabel("Workout time")
                 Spacer()
             }
+            LiveHeartRow()
             HStack {
                 Stat(Format.short(workout.volume(cardio: model.cardioIds)), "lb lifted")
                 Stat("\(workout.doneSets)/\(workout.totalSets)", "sets")
@@ -376,6 +377,7 @@ private struct SummaryView: View {
                         Stat("\(stat.sets)", "sets"); Stat("\(stat.minutes)", "minutes")
                     }
                 }
+                if let heart = model.data.workouts.last(where: { $0.id == stat.id })?.heart { HeartCard(heart: heart) }
                 if !stat.records.isEmpty {
                     Card("Estimated one-rep max") { ForEach(stat.records) { RecordRow(record: $0) } }
                 }

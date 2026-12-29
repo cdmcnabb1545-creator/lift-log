@@ -1,12 +1,13 @@
 import Foundation
 import LiftLogCore
 
-/// Two small JSON files, written in order on one background queue so the interface never waits for the disk.
+/// Small JSON files, written in order on one background queue so the interface never waits for the disk.
 final class FileStore: @unchecked Sendable {
     private let queue = DispatchQueue(label: "liftlog.store", qos: .utility)
     private let folder: URL
     private var dataURL: URL { folder.appendingPathComponent("liftlog.json") }
     private var restURL: URL { folder.appendingPathComponent("rest.json") }
+    private var heartURL: URL { folder.appendingPathComponent("heart.json") }
     private var activeURL: URL { folder.appendingPathComponent("active-workout.json") }
     var onError: (@Sendable (String) -> Void)?
 
@@ -19,6 +20,7 @@ final class FileStore: @unchecked Sendable {
         var data = AppData()
         var active: Workout?
         var rest: RestTimer?
+        var heart: HeartLog?
         var problem: String?
     }
 
@@ -28,6 +30,9 @@ final class FileStore: @unchecked Sendable {
         out.active = read(activeURL, problem: &out.problem)
         // Only a countdown, so an unreadable one is not worth a warning.
         out.rest = (try? Data(contentsOf: restURL)).flatMap { try? Backup.decoder().decode(RestTimer.self, from: $0) }
+        // Extra detail for the open workout, which is safe without it.
+        if let id = out.active?.id, let saved = try? Data(contentsOf: heartURL),
+           let log = try? Backup.decoder().decode(HeartLog.self, from: saved), log.workoutId == id { out.heart = log }
         return out
     }
 
@@ -48,6 +53,7 @@ final class FileStore: @unchecked Sendable {
 
     func save(active: Workout?) { write(active, orRemove: activeURL) }
     func save(rest: RestTimer?) { write(rest, orRemove: restURL) }
+    func save(heart: HeartLog?) { write(heart, orRemove: heartURL) }
 
     private func write<T: Encodable & Sendable>(_ value: T?, orRemove url: URL) {
         if let value { write(value, to: url); return }

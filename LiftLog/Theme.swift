@@ -1,3 +1,4 @@
+import Charts
 import LiftLogCore
 import SwiftUI
 
@@ -100,6 +101,20 @@ struct QuietButtonStyle: ButtonStyle {
             .background(Theme.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+extension View {
+    /// About four dates along the bottom, leaving out one too close to the right edge to fit.
+    func dateLabels(_ dates: [Date]) -> some View {
+        let first = dates.min() ?? Date(), length = max((dates.max() ?? first).timeIntervalSince(first), 1)
+        let marks = length < 4 * 86400 ? [first] : (0...3).map { first.addingTimeInterval(length * Double($0) * 0.27) }
+        return chartXAxis {
+            AxisMarks(values: marks) { _ in
+                AxisGridLine()
+                AxisValueLabel(format: .dateTime.month(.abbreviated).day())
+            }
+        }
     }
 }
 

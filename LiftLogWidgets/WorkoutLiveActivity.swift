@@ -76,7 +76,13 @@ private struct LockScreenView: View {
             HStack {
                 Label(attributes.name, systemImage: "dumbbell.fill").font(.subheadline.weight(.semibold)).foregroundStyle(accent)
                 Spacer()
-                Text("\(state.doneSets)/\(state.totalSets) sets  ·  \(Format.short(state.volume)) lb").font(.caption).opacity(0.7).lineLimit(1)
+                if let bpm = state.heartRate {
+                    Label("\(bpm)", systemImage: "heart.fill").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(.red)
+                        .accessibilityLabel("Heart rate \(bpm)")
+                    Text("\(state.doneSets)/\(state.totalSets) sets").font(.caption).opacity(0.7).lineLimit(1)
+                } else {
+                    Text("\(state.doneSets)/\(state.totalSets) sets  ·  \(Format.short(state.volume)) lb").font(.caption).opacity(0.7).lineLimit(1)
+                }
                 Text(attributes.startedAt, style: .timer).font(.subheadline.weight(.semibold).monospacedDigit()).multilineTextAlignment(.trailing).frame(maxWidth: 64)
             }
             CurrentSet(state: state)
