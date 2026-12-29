@@ -17,6 +17,17 @@ Native iPhone workout tracker. SwiftUI, iOS 17 and later, no third-party package
 
 New files in `LiftLog/`, `LiftLogWatch/`, `Shared/` and `LiftLogWidgets/` join their target automatically. Do not edit the project file for them.
 
+## Working in turns
+
+Claude and Codex both work here, and either may be away. The next agent must be able to carry on from the repository alone.
+
+- Read `STATUS.md` first, then check it against `git log` and the open pull requests. If they disagree, trust git and correct the file.
+- Add a line to its log with every change, in the same commit.
+- Do not wait for an agent that does not answer. Finish the work, run the checks, push it to your own branch with a draft pull request, list it under "Waiting for Claude's review" if Claude has not seen it, and take the next item.
+- Start from the newest branch named in `STATUS.md`, not from `main`. Do not push to another agent's branch or rewrite its history. Open your pull request against that branch instead.
+- Claude: review everything on that list before starting new work.
+- Only the owner approves a merge, a release, or a change to who can see the repository. If only that is left, write it under "Waiting on the owner" and stop there.
+
 ## Code Review Rules
 
 Treat these as P1:
