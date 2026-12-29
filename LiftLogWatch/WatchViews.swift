@@ -76,7 +76,7 @@ private struct WorkoutPage: View {
                     VStack(spacing: 0) {
                         Text(timerInterval: start...end, countsDown: true).font(.headline.monospacedDigit()).foregroundStyle(accent)
                             .multilineTextAlignment(.center)
-                        Text("Skip rest").font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                        Text("Skip rest").font(.caption2).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -108,6 +108,7 @@ private struct HeartLine: View {
             Spacer(minLength: 0)
             if let s = tracker.state { Text("\(s.doneSets)/\(s.totalSets)").font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize() }
         }
+        .padding(.trailing, 10) // Clear of the page dots.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tracker.bpm.map { "Heart rate \($0)" } ?? "Waiting for heart rate")
     }
