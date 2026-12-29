@@ -1,0 +1,247 @@
+import Foundation
+
+public enum Muscle: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
+    case chest = "Chest", back = "Back", lowerBack = "Lower Back", traps = "Traps", shoulders = "Shoulders"
+    case biceps = "Biceps", triceps = "Triceps", forearms = "Forearms", core = "Core"
+    case glutes = "Glutes", quads = "Quads", hamstrings = "Hamstrings", calves = "Calves"
+    case cardio = "Cardio", other = "Other"
+
+    public var id: String { rawValue }
+
+    /// Muscles that appear on the body map and count toward weekly targets.
+    public static let trainable: [Muscle] = allCases.filter { $0 != .cardio && $0 != .other }
+
+    /// Hard sets per week to aim for. Small muscles also get work from compound lifts.
+    public var weeklyTarget: Double {
+        switch self {
+        case .chest, .back, .quads, .shoulders: 10
+        case .hamstrings, .glutes: 8
+        case .biceps, .triceps, .calves, .core: 6
+        case .traps, .forearms, .lowerBack: 4
+        case .cardio, .other: 0
+        }
+    }
+}
+
+public enum Equipment: String, Codable, CaseIterable, Sendable, Identifiable {
+    case barbell = "Barbell", dumbbell = "Dumbbell", cable = "Cable", machine = "Machine"
+    case bodyweight = "Bodyweight", none = "None"
+    public var id: String { rawValue }
+}
+
+public struct Exercise: Codable, Identifiable, Hashable, Sendable {
+    public var id: String
+    public var name: String
+    public var muscle: Muscle
+    public var secondary: [Muscle]
+    public var equipment: Equipment
+    public var builtin: Bool
+
+    public init(id: String = UUID().uuidString, name: String, muscle: Muscle, secondary: [Muscle] = [],
+                equipment: Equipment = .none, builtin: Bool = false) {
+        self.id = id; self.name = name; self.muscle = muscle; self.secondary = secondary
+        self.equipment = equipment; self.builtin = builtin
+    }
+
+    enum CodingKeys: String, CodingKey { case id, name, muscle, secondary, equipment, builtin }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        muscle = Muscle(rawValue: (try? c.decode(String.self, forKey: .muscle)) ?? "") ?? .other
+        secondary = ((try? c.decode([String].self, forKey: .secondary)) ?? []).compactMap(Muscle.init)
+        equipment = Equipment(rawValue: (try? c.decode(String.self, forKey: .equipment)) ?? "") ?? .none
+        builtin = (try? c.decode(Bool.self, forKey: .builtin)) ?? false
+    }
+
+    public var isCardio: Bool { muscle == .cardio }
+    /// Column headings on the set table.
+    public var weightLabel: String { isCardio ? "Miles" : "lb" }
+    public var repsLabel: String { isCardio ? "Min" : id == "plank" ? "Sec" : "Reps" }
+}
+
+public enum SetType: String, Codable, CaseIterable, Sendable {
+    case normal, warmup, drop, failure
+    public var next: SetType { Self.allCases[(Self.allCases.firstIndex(of: self)! + 1) % Self.allCases.count] }
+    public var badge: String? {
+        switch self { case .normal: nil; case .warmup: "W"; case .drop: "D"; case .failure: "F" }
+    }
+}
+
+public struct WorkoutSet: Codable, Identifiable, Hashable, Sendable {
+    public var id: String
+    public var type: SetType
+    /// Pounds. For cardio this holds miles.
+    public var weight: Double?
+    /// Repetitions. For cardio this holds minutes.
+    public var reps: Int?
+    public var rpe: Double?
+    public var done: Bool
+
+    public init(id: String = UUID().uuidString, type: SetType = .normal, weight: Double? = nil, reps: Int? = nil,
+                rpe: Double? = nil, done: Bool = false) {
+        self.id = id; self.type = type; self.weight = weight; self.reps = reps; self.rpe = rpe; self.done = done
+    }
+
+    enum CodingKeys: String, CodingKey { case id, type, weight, reps, rpe, done }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(String.self, forKey: .id)) ?? UUID().uuidString
+        type = SetType(rawValue: (try? c.decode(String.self, forKey: .type)) ?? "") ?? .normal
+        weight = c.looseDouble(.weight)
+        reps = c.looseDouble(.reps).flatMap { Int(exactly: $0.rounded()) }
+        rpe = c.looseDouble(.rpe)
+        done = (try? c.decode(Bool.self, forKey: .done)) ?? false
+    }
+
+    public var isWorking: Bool { done && type != .warmup && (reps ?? 0) > 0 }
+    public var volume: Double { (weight ?? 0) * Double(reps ?? 0) }
+    public var e1rm: Double { Strength.e1rm(weight: weight ?? 0, reps: reps ?? 0) }
+}
+
+public struct Entry: Codable, Identifiable, Hashable, Sendable {
+    public var id: String
+    public var exerciseId: String
+    public var sets: [WorkoutSet]
+    public var notes: String
+
+    public init(id: String = UUID().uuidString, exerciseId: String, sets: [WorkoutSet], notes: String = "") {
+        self.id = id; self.exerciseId = exerciseId; self.sets = sets; self.notes = notes
+    }
+
+    enum CodingKeys: String, CodingKey { case id, exerciseId, sets, notes }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(String.self, forKey: .id)) ?? UUID().uuidString
+        exerciseId = try c.decode(String.self, forKey: .exerciseId)
+        sets = try c.decodeIfPresent([WorkoutSet].self, forKey: .sets) ?? []
+        notes = (try? c.decode(String.self, forKey: .notes)) ?? ""
+    }
+
+    public var isComplete: Bool { !sets.isEmpty && sets.allSatisfy(\.done) }
+}
+
+public struct Workout: Codable, Identifiable, Hashable, Sendable {
+    public var id: String
+    public var name: String
+    public var routineId: String?
+    public var startedAt: Date
+    public var finishedAt: Date?
+    public var entries: [Entry]
+
+    public init(id: String = UUID().uuidString, name: String, routineId: String? = nil, startedAt: Date = Date(),
+                finishedAt: Date? = nil, entries: [Entry] = []) {
+        self.id = id; self.name = name; self.routineId = routineId
+        self.startedAt = startedAt; self.finishedAt = finishedAt; self.entries = entries
+    }
+
+    public var totalSets: Int { entries.reduce(0) { $0 + $1.sets.count } }
+    public var doneSets: Int { entries.reduce(0) { $0 + $1.sets.count(where: \.done) } }
+    public var minutes: Int {
+        guard let finishedAt else { return 0 }
+        return max(0, Int((finishedAt.timeIntervalSince(startedAt) / 60).rounded()))
+    }
+    /// First exercise with a set still to do.
+    public var currentEntry: Entry? { entries.first { !$0.isComplete } }
+
+    /// Working-set weight times reps. Cardio is left out because its "weight" is miles.
+    public func volume(cardio: Set<String>) -> Double {
+        entries.reduce(0) { total, e in
+            cardio.contains(e.exerciseId) ? total : total + e.sets.reduce(0) { $1.isWorking ? $0 + $1.volume : $0 }
+        }
+    }
+
+    /// The version to save: only checked-off sets, and no empty exercises.
+    public func finished(at date: Date) -> Workout {
+        var w = self
+        w.entries = entries.compactMap { e in
+            var e = e
+            e.sets = e.sets.filter(\.done)
+            return e.sets.isEmpty ? nil : e
+        }
+        w.finishedAt = max(date, startedAt)
+        return w
+    }
+}
+
+public struct Routine: Codable, Identifiable, Hashable, Sendable {
+    public var id: String
+    public var name: String
+    public var exerciseIds: [String]
+    public var targetReps: [String: Int]
+
+    public init(id: String = UUID().uuidString, name: String, exerciseIds: [String] = [], targetReps: [String: Int] = [:]) {
+        self.id = id; self.name = name; self.exerciseIds = exerciseIds; self.targetReps = targetReps
+    }
+    enum CodingKeys: String, CodingKey { case id, name, exerciseIds, targetReps }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        exerciseIds = try c.decodeIfPresent([String].self, forKey: .exerciseIds) ?? []
+        targetReps = (try? c.decode([String: Int].self, forKey: .targetReps)) ?? [:]
+    }
+}
+
+public struct BodyEntry: Codable, Identifiable, Hashable, Sendable {
+    public var id: String
+    /// Local calendar day, yyyy-MM-dd.
+    public var date: String
+    public var weight: Double
+    public var bodyFat: Double?
+    public var muscle: Double?
+
+    public init(id: String = UUID().uuidString, date: String, weight: Double, bodyFat: Double? = nil, muscle: Double? = nil) {
+        self.id = id; self.date = date; self.weight = weight; self.bodyFat = bodyFat; self.muscle = muscle
+    }
+}
+
+public enum ActivityLevel: String, Codable, CaseIterable, Sendable, Identifiable {
+    case sedentary, light, moderate, active, veryActive
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .sedentary: "Mostly sitting"
+        case .light: "Lightly active"
+        case .moderate: "Moderately active"
+        case .active: "Active"
+        case .veryActive: "Very active"
+        }
+    }
+    public var multiplier: Double {
+        switch self { case .sedentary: 1.2; case .light: 1.375; case .moderate: 1.55; case .active: 1.725; case .veryActive: 1.9 }
+    }
+}
+
+public struct Settings: Codable, Hashable, Sendable {
+    public var restSeconds = 120
+    public var increment = 5.0
+    public var bar = 45.0
+    public var weeklyGoal = 4
+    public var split = Split.pushPullLegs
+    public var heightInches: Double?
+    public var activity = ActivityLevel.moderate
+
+    public init() {}
+    enum CodingKeys: String, CodingKey { case restSeconds, increment, bar, weeklyGoal, split, heightInches, activity }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        // Clamped because imported files can hold anything.
+        restSeconds = Int(min(max(c.looseDouble(.restSeconds) ?? 120, 15), 900))
+        increment = min(max(c.looseDouble(.increment) ?? 5, 0.5), 50)
+        bar = min(max(c.looseDouble(.bar) ?? 45, 0), 100)
+        weeklyGoal = Int(min(max(c.looseDouble(.weeklyGoal) ?? 4, 1), 14))
+        split = (try? c.decode(Split.self, forKey: .split)) ?? .pushPullLegs
+        heightInches = c.looseDouble(.heightInches).flatMap { (36...96).contains($0) ? $0 : nil }
+        activity = (try? c.decode(ActivityLevel.self, forKey: .activity)) ?? .moderate
+    }
+}
+
+extension KeyedDecodingContainer {
+    /// The web prototype stores blank numbers as "" and sometimes numbers as text.
+    func looseDouble(_ key: Key) -> Double? {
+        if let d = try? decode(Double.self, forKey: key) { return d.isFinite ? d : nil }
+        if let s = try? decode(String.self, forKey: key), let d = Double(s), d.isFinite { return d }
+        return nil
+    }
+}

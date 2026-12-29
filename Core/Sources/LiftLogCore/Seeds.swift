@@ -1,0 +1,92 @@
+import Foundation
+
+/// Built-in exercises. Ids match the web prototype so its backups import cleanly.
+public enum Seeds {
+    private static func e(_ id: String, _ name: String, _ m: Muscle, _ eq: Equipment, _ s: [Muscle] = []) -> Exercise {
+        Exercise(id: id, name: name, muscle: m, secondary: s, equipment: eq, builtin: true)
+    }
+
+    public static let exercises: [Exercise] = [
+        e("squat", "Back Squat", .quads, .barbell, [.glutes, .hamstrings, .lowerBack]),
+        e("front-squat", "Front Squat", .quads, .barbell, [.glutes, .core]),
+        e("leg-press", "Leg Press", .quads, .machine, [.glutes, .hamstrings]),
+        e("leg-ext", "Leg Extension", .quads, .machine),
+        e("bulgarian", "Bulgarian Split Squat", .quads, .dumbbell, [.glutes, .hamstrings]),
+        e("lunge", "Walking Lunge", .quads, .dumbbell, [.glutes, .hamstrings]),
+        e("deadlift", "Deadlift", .back, .barbell, [.hamstrings, .glutes, .lowerBack, .traps, .forearms]),
+        e("rdl", "Romanian Deadlift", .hamstrings, .barbell, [.glutes, .lowerBack]),
+        e("leg-curl", "Lying Leg Curl", .hamstrings, .machine),
+        e("seated-curl", "Seated Leg Curl", .hamstrings, .machine),
+        e("hip-thrust", "Hip Thrust", .glutes, .barbell, [.hamstrings]),
+        e("calf-raise", "Standing Calf Raise", .calves, .machine),
+        e("bench", "Bench Press", .chest, .barbell, [.triceps, .shoulders]),
+        e("incline-bench", "Incline Bench Press", .chest, .barbell, [.shoulders, .triceps]),
+        e("db-bench", "Dumbbell Bench Press", .chest, .dumbbell, [.triceps, .shoulders]),
+        e("incline-db", "Incline Dumbbell Press", .chest, .dumbbell, [.shoulders, .triceps]),
+        e("chest-fly", "Cable Fly", .chest, .cable, [.shoulders]),
+        e("dip", "Dip", .chest, .bodyweight, [.triceps, .shoulders]),
+        e("pushup", "Push-up", .chest, .bodyweight, [.triceps, .shoulders, .core]),
+        e("ohp", "Overhead Press", .shoulders, .barbell, [.triceps, .core]),
+        e("db-shoulder", "Seated Dumbbell Press", .shoulders, .dumbbell, [.triceps]),
+        e("lat-raise", "Lateral Raise", .shoulders, .dumbbell),
+        e("rear-delt", "Rear Delt Fly", .shoulders, .dumbbell, [.traps]),
+        e("face-pull", "Face Pull", .shoulders, .cable, [.traps]),
+        e("pullup", "Pull-up", .back, .bodyweight, [.biceps, .forearms]),
+        e("chinup", "Chin-up", .back, .bodyweight, [.biceps, .forearms]),
+        e("lat-pulldown", "Lat Pulldown", .back, .cable, [.biceps]),
+        e("barbell-row", "Barbell Row", .back, .barbell, [.biceps, .traps, .lowerBack]),
+        e("db-row", "One-Arm Dumbbell Row", .back, .dumbbell, [.biceps, .traps]),
+        e("cable-row", "Seated Cable Row", .back, .cable, [.biceps, .traps]),
+        e("tbar-row", "T-Bar Row", .back, .machine, [.biceps, .traps, .lowerBack]),
+        e("shrug", "Shrug", .traps, .dumbbell, [.forearms]),
+        e("curl", "Barbell Curl", .biceps, .barbell, [.forearms]),
+        e("db-curl", "Dumbbell Curl", .biceps, .dumbbell, [.forearms]),
+        e("hammer-curl", "Hammer Curl", .biceps, .dumbbell, [.forearms]),
+        e("preacher", "Preacher Curl", .biceps, .machine, [.forearms]),
+        e("pushdown", "Triceps Pushdown", .triceps, .cable),
+        e("skullcrusher", "Skull Crusher", .triceps, .barbell),
+        e("oh-ext", "Overhead Triceps Extension", .triceps, .cable),
+        e("cgbp", "Close-Grip Bench Press", .triceps, .barbell, [.chest, .shoulders]),
+        e("plank", "Plank", .core, .bodyweight, [.shoulders]),
+        e("hanging-raise", "Hanging Leg Raise", .core, .bodyweight, [.forearms]),
+        e("cable-crunch", "Cable Crunch", .core, .cable),
+        e("ab-wheel", "Ab Wheel", .core, .bodyweight, [.shoulders, .back]),
+        e("run", "Run", .cardio, .none, [.quads, .calves]),
+        e("bike", "Bike", .cardio, .machine, [.quads]),
+        e("row-erg", "Rowing Machine", .cardio, .machine, [.back, .quads]),
+    ]
+
+    public static let routines: [Routine] = [
+        Routine(id: "push", name: "Push", exerciseIds: ["bench", "incline-db", "ohp", "lat-raise", "pushdown", "oh-ext"]),
+        Routine(id: "pull", name: "Pull", exerciseIds: ["deadlift", "pullup", "barbell-row", "face-pull", "curl", "hammer-curl"]),
+        Routine(id: "legs", name: "Legs", exerciseIds: ["squat", "rdl", "leg-press", "leg-curl", "calf-raise"]),
+        Routine(id: "upper", name: "Upper", exerciseIds: ["bench", "barbell-row", "ohp", "lat-pulldown", "db-curl", "pushdown"]),
+        Routine(id: "lower", name: "Lower", exerciseIds: ["squat", "rdl", "bulgarian", "leg-curl", "calf-raise", "hanging-raise"]),
+        Routine(id: "full", name: "Full Body", exerciseIds: ["squat", "bench", "barbell-row", "ohp", "rdl"]),
+    ]
+
+    public static let cues: [String: [String]] = [
+        "squat": ["Bar on upper back, feet shoulder width, toes slightly out", "Brace hard, then sit down between your hips", "Knees track over toes; hit at least parallel", "Drive up with chest and hips rising together"],
+        "front-squat": ["Bar on front delts, elbows high", "Stay upright; knees travel forward", "Brace before every rep"],
+        "leg-press": ["Feet mid-platform, lower back stays on the pad", "Lower until hips start to tuck, then press", "Do not lock knees hard at the top"],
+        "bulgarian": ["Rear foot on bench, front foot far enough to keep heel down", "Drop the back knee straight down", "Push through the front heel"],
+        "deadlift": ["Bar over mid-foot, shins touch the bar", "Pull the slack out, chest up, lats tight", "Push the floor away; bar stays against your legs", "Lock out with glutes, do not lean back"],
+        "rdl": ["Soft knees, push hips straight back", "Bar slides down the thighs", "Stop when hamstrings are stretched, back flat"],
+        "hip-thrust": ["Upper back on bench edge, bar over hips", "Chin tucked, drive through heels", "Squeeze glutes hard at the top, ribs down"],
+        "bench": ["Eyes under the bar, shoulder blades pinched and down", "Feet planted, slight arch", "Lower to mid-chest with forearms vertical", "Press up and slightly back toward your face"],
+        "incline-bench": ["Bench at 30 to 45 degrees", "Lower to upper chest", "Keep shoulder blades back"],
+        "db-bench": ["Kick the dumbbells up from your knees", "Elbows about 45 degrees from your sides", "Press up and slightly together"],
+        "ohp": ["Bar on front delts, grip just outside shoulders", "Squeeze glutes, ribs down", "Move your head back, press straight up, then head through"],
+        "lat-raise": ["Slight bend in elbows", "Lead with elbows, stop at shoulder height", "Control the way down"],
+        "face-pull": ["Rope at face height", "Pull to your eyes, elbows high", "Finish with hands beside your ears"],
+        "pullup": ["Full hang at the bottom", "Pull elbows down to your ribs", "Chin over the bar without craning"],
+        "lat-pulldown": ["Thighs locked under the pad", "Pull the bar to upper chest", "Lean back only slightly"],
+        "barbell-row": ["Hinge to about 45 degrees, back flat", "Pull the bar to your lower ribs", "Pause, then lower under control"],
+        "db-row": ["Hand and knee on bench, back flat", "Pull the dumbbell to your hip", "Do not twist your torso"],
+        "cable-row": ["Sit tall, slight knee bend", "Pull to your belly, squeeze shoulder blades", "Let shoulders reach forward on the way back"],
+        "curl": ["Elbows pinned at your sides", "Curl without swinging", "Lower slowly to full extension"],
+        "pushdown": ["Elbows pinned, lean slightly forward", "Lock out fully at the bottom", "Let the bar rise only to mid-chest"],
+        "dip": ["Lean forward slightly for chest", "Lower until shoulders are just below elbows", "Keep shoulders down, not shrugged"],
+        "plank": ["Elbows under shoulders", "Squeeze glutes and brace", "Straight line from head to heels"],
+    ]
+}
