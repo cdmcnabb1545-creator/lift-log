@@ -1,6 +1,6 @@
 import Foundation
 
-/// Daily numbers the Watch adds to Apple Health. Read when shown, never saved by Lift Log.
+/// Daily numbers the Watch adds to Apple Health. Read when shown, never saved by Repline.
 public enum HealthMetric: String, CaseIterable, Identifiable, Sendable {
     case sleep, restingHeartRate, heartRateVariability, steps, cardioFitness
     public var id: String { rawValue }

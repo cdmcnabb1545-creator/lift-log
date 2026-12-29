@@ -144,7 +144,8 @@ public enum Planner {
     /// A new exercise card, filled in from last time.
     public static func entry(_ exerciseId: String, index: TrainingIndex, targetReps: Int? = nil, increment: Double) -> Entry {
         let last = index.sessions[exerciseId]?.last?.sets ?? []
-        let bump = Strength.nextWeight(after: last, targetReps: targetReps, increment: increment)
+        // Cardio keeps miles in the weight field, so it never goes up by pounds.
+        let bump = index.cardio.contains(exerciseId) ? nil : Strength.nextWeight(after: last, targetReps: targetReps, increment: increment)
         let sets = (0..<max(last.count, 3)).map { i -> WorkoutSet in
             let prev = i < last.count ? last[i] : last.last
             var weight = prev?.weight

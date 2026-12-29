@@ -16,7 +16,7 @@ enum HealthAccess {
     ]
 }
 
-/// Daily numbers from Apple Health. They are read when shown and never written to Lift Log's files.
+/// Daily numbers from Apple Health. They are read when shown and never written to Repline's files.
 @MainActor @Observable
 final class HealthModel {
     private(set) var series: [HealthMetric: HealthSeries] = [:]
@@ -61,7 +61,7 @@ final class HealthModel {
         async let resting = daily(.restingHeartRate, .count().unitDivided(by: .minute()), .discreteAverage)
         async let hrv = daily(.heartRateVariabilitySDNN, .secondUnit(with: .milli), .discreteAverage)
         async let steps = daily(.stepCount, .count(), .cumulativeSum)
-        async let fitness = daily(.vo2Max, HKUnit(from: "ml/kg*min"), .discreteAverage, days: 180)
+        async let fitness = daily(.vo2Max, .literUnit(with: .milli).unitDivided(by: .gramUnit(with: .kilo).unitMultiplied(by: .minute())), .discreteAverage, days: 180)
         let new: [HealthMetric: [Date: Double]] = await [.sleep: sleep, .restingHeartRate: resting, .heartRateVariability: hrv,
                                                          .steps: steps, .cardioFitness: fitness]
         guard isOn else { return }

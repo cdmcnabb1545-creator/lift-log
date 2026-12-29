@@ -1,4 +1,4 @@
-# Lift Log
+# Repline
 
 A native iPhone workout tracker. Everything stays on the phone: no account, no ads, no tracking.
 
@@ -19,7 +19,7 @@ To look around with sample workouts, turn on the `-demo` argument in the scheme.
 - Suggested workout for your split, based on rest, weekly sets per muscle and the lifts you use
 - Animated demo and primary/secondary map across 20 muscles for all 97 built-in exercises
 - Total weight per day, workouts per week, monthly comparison, records and one-rep-max charts
-- Apple Watch: live heart rate and zones, active calories, the current set with a Done button, and a tap on the wrist when rest ends
+- Apple Watch: live heart rate and zones, active calories, the current set with a Done button, weight and reps you can change with the Digital Crown, and a tap on the wrist when rest ends
 - Average and peak heart rate, time in zones and recovery for each workout
 - Sleep, resting heart rate, heart rate variability, steps and VO₂ max from Apple Health, with training days marked
 - Weight, body fat, height and activity

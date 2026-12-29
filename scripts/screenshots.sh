@@ -20,7 +20,7 @@ shoot() { # name, appearance, app arguments
   pid=$(xcrun simctl launch --terminate-running-process "$device" "$id" -demo "$@" | awk '{print $2}')
   sleep 5
   xcrun simctl io "$device" screenshot "$out/$name.png"
-  kill -0 "$pid" 2>/dev/null || { echo "::error::Lift Log quit while showing $name"; exit 1; }
+  kill -0 "$pid" 2>/dev/null || { echo "::error::Repline quit while showing $name"; exit 1; }
 }
 shoot today dark -tab today
 shoot workout dark -workout
@@ -42,6 +42,10 @@ print(found[-1]["udid"] if found else "")')
 xcrun simctl boot "$device" || true
 xcrun simctl bootstatus "$device" -b
 xcrun simctl install "$device" "$app/Watch/LiftLogWatch.app"
+xcrun simctl launch "$device" "$id" -demo -edit
+sleep 8
+xcrun simctl io "$device" screenshot "$out/watch-edit.png"
+xcrun simctl terminate "$device" "$id"
 pid=$(xcrun simctl launch "$device" "$id" -demo | awk '{print $2}')
 sleep 8
 xcrun simctl io "$device" screenshot "$out/watch.png"

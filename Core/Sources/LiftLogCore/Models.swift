@@ -70,6 +70,8 @@ public struct Exercise: Codable, Identifiable, Hashable, Sendable {
     public var secondary: [Muscle]
     public var equipment: Equipment
     public var builtin: Bool
+    /// Hidden from the library, but kept because saved workouts still need its name and muscle.
+    public var deleted = false
 
     public init(id: String = UUID().uuidString, name: String, muscle: Muscle, secondary: [Muscle] = [],
                 equipment: Equipment = .none, builtin: Bool = false) {
@@ -77,7 +79,7 @@ public struct Exercise: Codable, Identifiable, Hashable, Sendable {
         self.equipment = equipment; self.builtin = builtin
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, muscle, secondary, equipment, builtin }
+    enum CodingKeys: String, CodingKey { case id, name, muscle, secondary, equipment, builtin, deleted }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -86,6 +88,7 @@ public struct Exercise: Codable, Identifiable, Hashable, Sendable {
         secondary = ((try? c.decode([String].self, forKey: .secondary)) ?? []).map(Muscle.init(saved:)).filter { $0 != .other }
         equipment = Equipment(rawValue: (try? c.decode(String.self, forKey: .equipment)) ?? "") ?? .none
         builtin = (try? c.decode(Bool.self, forKey: .builtin)) ?? false
+        deleted = (try? c.decode(Bool.self, forKey: .deleted)) ?? false
     }
 
     public var isCardio: Bool { muscle == .cardio }
@@ -135,7 +138,8 @@ public struct WorkoutSet: Codable, Identifiable, Hashable, Sendable {
     public var volume: Double { (weight ?? 0) * Double(reps ?? 0) }
     /// "185 lb × 5 reps", or "8 reps" with no weight.
     public func text(for exercise: Exercise) -> String {
-        let count = "\(reps ?? 0) \(exercise.repsLabel.lowercased())"
+        let label = exercise.repsLabel.lowercased()
+        let count = "\(reps ?? 0) \(reps == 1 && label == "reps" ? "rep" : label)"
         guard let weight, weight > 0 else { return count }
         return "\(Format.number(weight)) \(exercise.weightLabel.lowercased()) × \(count)"
     }
@@ -167,6 +171,13 @@ public struct Entry: Codable, Identifiable, Hashable, Sendable {
     }
 
     public var isComplete: Bool { !sets.isEmpty && sets.allSatisfy(\.done) }
+    /// "Set 1 of 3" or "Warm-up 2 of 2", counted apart like the numbers in the set list.
+    public func place(of index: Int) -> String {
+        guard sets.indices.contains(index) else { return "" }
+        let warmup = sets[index].type == .warmup
+        let same = sets.indices.filter { (sets[$0].type == .warmup) == warmup }
+        return "\(warmup ? "Warm-up" : "Set") \(same.count { $0 <= index }) of \(same.count)"
+    }
 }
 
 public struct Workout: Codable, Identifiable, Hashable, Sendable {
@@ -199,6 +210,15 @@ public struct Workout: Codable, Identifiable, Hashable, Sendable {
     public var nextSet: (entry: Entry, index: Int)? {
         for e in entries { if let i = e.sets.firstIndex(where: { !$0.done }) { return (e, i) } }
         return nil
+    }
+
+    /// Checks off the next set with these numbers. Nil if it is no longer the next one, so a late message changes nothing.
+    public mutating func completeNext(_ id: String, weight: Double?, reps: Int) -> WorkoutSet? {
+        guard reps > 0, let e = entries.firstIndex(where: { !$0.isComplete && !$0.sets.isEmpty }),
+              let i = entries[e].sets.firstIndex(where: { !$0.done }), entries[e].sets[i].id == id else { return nil }
+        entries[e].sets[i].weight = weight.map { min(max($0, 0), 99_999) }
+        entries[e].sets[i].reps = min(reps, 9999)
+        return toggleSet(id)
     }
 
     /// Checks a set off, or back on, and carries its numbers to the next blank set.

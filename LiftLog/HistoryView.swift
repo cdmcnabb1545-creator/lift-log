@@ -10,10 +10,8 @@ struct HistoryView: View {
     var body: some View {
         let cal = model.index.calendar
         let interval = cal.dateInterval(of: .month, for: month)!
-        let stats = model.index.stats.filter { s in
-            if let day { return s.day == day }
-            return interval.start <= s.date && s.date < interval.end
-        }
+        let shown = day.flatMap { cal.dateInterval(of: .day, for: $0) } ?? interval
+        let stats = model.index.stats(in: shown.start..<shown.end)
         NavigationStack {
             Page {
                 calendar(cal, interval)
@@ -66,7 +64,7 @@ struct HistoryView: View {
                 Spacer()
                 Text(s.date, format: .dateTime.weekday().month().day()).font(.subheadline).foregroundStyle(.secondary)
             }
-            Text("\(Format.short(s.volume)) lb  ·  \(s.exercises) exercises  ·  \(s.sets) sets  ·  \(s.minutes) min")
+            Text("\(Format.short(s.volume)) lb  ·  \(s.exercises) \(s.exercises == 1 ? "exercise" : "exercises")  ·  \(s.sets) \(s.sets == 1 ? "set" : "sets")  ·  \(s.minutes) min")
                 .font(.subheadline).foregroundStyle(.secondary)
         }
     }
@@ -98,7 +96,7 @@ struct HistoryView: View {
 
     private func dayCell(_ date: Date, _ n: Int, _ cal: Calendar) -> some View {
         let volume = model.index.volumeByDay[date], selected = day == date
-        return Button { withAnimation(.snappy) { day = selected ? nil : date } } label: {
+        return Button { withAnimation(Theme.motion(.snappy)) { day = selected ? nil : date } } label: {
             VStack(spacing: 0) {
                 Text("\(n)").font(.subheadline.weight(volume == nil ? .regular : .bold).monospacedDigit())
                 Text(volume.map { $0 > 0 ? Format.short($0) : "✓" } ?? " ").font(.system(size: 9, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
@@ -114,13 +112,13 @@ struct HistoryView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(volume == nil)
+        .disabled(volume == nil && !selected)
         .accessibilityLabel(Text(date, format: .dateTime.month(.wide).day()))
         .accessibilityValue(volume.map { "\(Format.short($0)) pounds lifted" } ?? "No workout")
     }
 
     private func shift(_ n: Int, _ cal: Calendar) {
-        withAnimation(.snappy) {
+        withAnimation(Theme.motion(.snappy)) {
             day = nil
             month = cal.date(byAdding: .month, value: n, to: month) ?? month
         }

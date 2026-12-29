@@ -36,7 +36,7 @@ struct LiveHeartRow: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Heart rate \(bpm) beats per minute, \(HeartZone.title(zone)) zone, \(Int(watch.calories)) calories")
         } else if watch.connected || watch.waiting {
-            Label(watch.connected ? "Waiting for a heart rate" : "Opening Lift Log on your Watch", systemImage: "applewatch")
+            Label(watch.connected ? "Waiting for a heart rate" : "Opening Repline on your Watch", systemImage: "applewatch")
                 .font(.subheadline).foregroundStyle(.secondary)
         } else if model.health.isOn {
             Button { model.watch.openWatch() } label: { Label("Connect Apple Watch", systemImage: "applewatch").frame(minHeight: 44) }
@@ -205,7 +205,7 @@ struct HealthCard: View {
             Text("Green dots are days you trained. \(Text(latest.day, format: .dateTime.month().day())) is the latest reading.")
                 .font(.caption).foregroundStyle(.secondary)
         } else if model.health.loaded {
-            Text("No \(metric.title.lowercased()) yet. If your Watch records it, check that Lift Log can read it in the Health app under Sharing.")
+            Text("No \(metric.title.lowercased()) yet. If your Watch records it, check that Repline can read it in the Health app under Sharing.")
                 .font(.subheadline).foregroundStyle(.secondary)
         } else {
             ProgressView().frame(maxWidth: .infinity)

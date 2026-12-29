@@ -161,7 +161,7 @@ struct SettingsView: View {
                 if model.health.isAvailable {
                     Section {
                         Toggle("Apple Watch and Health", isOn: Binding(get: { model.health.isOn }, set: { on in
-                            if on { Task { message = await model.health.connect() } } else { model.health.disconnect() }
+                            if on { Task { message = await model.health.connect() } } else { model.disconnectHealth() }
                         }))
                         Stepper("Max heart rate: \(model.maxHeartRate)", value: Binding(get: { model.maxHeartRate }, set: { new in
                             model.change { $0.settings.maxHeartRate = new }
@@ -174,7 +174,7 @@ struct SettingsView: View {
                     }
                 }
                 Section {
-                    Button("Export backup") { save(.json) { try Backup.export(model.data) } }
+                    Button("Export backup") { save(.json) { try Backup.export(model.data, open: model.active) } }
                     Button("Export sets as a spreadsheet") { save(.commaSeparatedText) { Data(Backup.csv(model.data).utf8) } }
                     Button("Import backup") { importing = true }
                 } header: { Text("Your data") } footer: {
@@ -184,7 +184,7 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .fileExporter(isPresented: $exporting, document: export, contentType: exportType, defaultFilename: "lift-log-\(DayKey.string(Date()))") { result in
+            .fileExporter(isPresented: $exporting, document: export, contentType: exportType, defaultFilename: "repline-\(DayKey.string(Date()))") { result in
                 if case .failure(let error) = result { message = error.localizedDescription }
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { read($0) }
@@ -218,6 +218,6 @@ struct SettingsView: View {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             incoming = try Backup.restore(Data(contentsOf: url))
-        } catch { message = "This file isn't a Lift Log backup, or it is damaged. Nothing was changed." }
+        } catch { message = "This file isn't a Repline backup, or it is damaged. Nothing was changed." }
     }
 }

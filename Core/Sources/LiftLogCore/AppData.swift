@@ -56,6 +56,34 @@ public struct AppData: Codable, Hashable, Sendable {
         settings = try c.decodeIfPresent(Settings.self, forKey: .settings) ?? Settings()
     }
 
+    /// Exercises to choose from.
+    public var library: [Exercise] { exercises.filter { !$0.deleted } }
+
+    /// Removes the person's own exercises. One that a workout used is only hidden: without its muscle, old cardio would
+    /// turn into weight lifted.
+    public mutating func deleteExercises(_ ids: Set<String>, open: Workout?) {
+        let used = Set((workouts + [open].compactMap { $0 }).flatMap(\.entries).map(\.exerciseId))
+        exercises.removeAll { ids.contains($0.id) && !$0.builtin && !used.contains($0.id) }
+        for i in exercises.indices where ids.contains(exercises[i].id) && !exercises[i].builtin { exercises[i].deleted = true }
+        for i in routines.indices { routines[i].exerciseIds.removeAll(where: ids.contains) }
+    }
+
+    /// Prepares a backup to replace `old`. Returns its open workout if this iPhone has none open. Any other unfinished
+    /// workout goes to history with the sets that were checked off, so nothing logged is dropped.
+    public mutating func takeOpenWorkout(replacing old: AppData, current: Workout?) -> Workout? {
+        var open = workouts.filter { $0.finishedAt == nil }.sorted { $0.startedAt < $1.startedAt }
+        workouts.removeAll { $0.finishedAt == nil }
+        // Already open here, or already finished.
+        let settled = Set(workouts.map(\.id) + [current?.id].compactMap { $0 })
+        open.removeAll { settled.contains($0.id) }
+        let next = current == nil ? open.popLast() : nil
+        workouts += open.map { $0.finished(at: $0.startedAt) }.filter { !$0.entries.isEmpty }
+        // The workout still open here may use an exercise the backup does not have.
+        let used = Set(current?.entries.map(\.exerciseId) ?? []), known = Set(exercises.map(\.id))
+        exercises += old.exercises.filter { used.contains($0.id) && !known.contains($0.id) }
+        return next
+    }
+
     /// One entry a day. Logging again updates it, and a field left blank keeps that day's value.
     public mutating func logBody(_ new: BodyEntry) {
         var entry = new
@@ -79,7 +107,9 @@ public enum Backup {
         let e = JSONEncoder()
         e.dateEncodingStrategy = .custom { date, enc in
             var c = enc.singleValueContainer()
-            try c.encode(date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+            // The format cuts off after milliseconds, so without this a date could lose one every time it is saved.
+            let whole = Date(timeIntervalSince1970: (date.timeIntervalSince1970 * 1000).rounded() / 1000 + 0.0001)
+            try c.encode(whole.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
         }
         return e
     }
@@ -95,7 +125,12 @@ public enum Backup {
         return d
     }
 
-    public static func export(_ data: AppData) throws -> Data { try encoder().encode(data) }
+    /// The open workout is saved apart from the rest, so it is added here.
+    public static func export(_ data: AppData, open: Workout? = nil) throws -> Data {
+        var all = data
+        if let open { all.workouts.append(open) }
+        return try encoder().encode(all)
+    }
     public static func restore(_ data: Data) throws -> AppData { try decoder().decode(AppData.self, from: data) }
 
     public static func csv(_ data: AppData, calendar: Calendar = .current) -> String {
@@ -139,11 +174,12 @@ public enum DayKey {
 public enum Format {
     /// 185 rather than 185.0, and 187.5 kept as is.
     public static func number(_ n: Double) -> String {
-        n == n.rounded() && abs(n) < 1e15 ? String(Int(n)) : String(Strength.round1(n))
+        let r = Strength.round1(n)
+        return r == r.rounded() && abs(r) < 1e15 ? String(Int(r)) : String(r)
     }
     /// 950, 12.4k, 128k
     public static func short(_ n: Double) -> String {
-        n < 10_000 ? String(Int(n.rounded())) : n < 100_000 ? "\(Strength.round1(n / 1000))k" : "\(Int((n / 1000).rounded()))k"
+        n < 10_000 ? String(Int(n.rounded())) : n < 100_000 ? "\(number(n / 1000))k" : "\(Int((n / 1000).rounded()))k"
     }
     public static func clock(_ seconds: Int) -> String {
         let s = max(0, seconds), h = s / 3600, m = s / 60 % 60, r = s % 60

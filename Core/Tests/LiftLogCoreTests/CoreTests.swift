@@ -207,6 +207,53 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
         d.settings.split = .upperLower; d.settings.heightInches = 70
         #expect(try Backup.restore(Backup.export(d)) == d)
     }
+    @Test func openWorkoutsSurviveABackup() throws {
+        func open(_ id: String, _ day: Double, done: Bool = true) -> Workout {
+            var s = WorkoutSet(weight: 100, reps: 5); s.done = done
+            return Workout(id: id, name: id, startedAt: Date(timeIntervalSince1970: day * 86_400), entries: [Entry(exerciseId: "mine", sets: [s])])
+        }
+        var old = AppData()
+        old.exercises.append(Exercise(id: "mine", name: "Sled", muscle: .cardio))
+        let saved = try Backup.restore(Backup.export(old, open: open("a", 3)))
+        #expect(saved.workouts.map(\.id) == ["a"] && saved.workouts[0].finishedAt == nil)
+
+        var d = saved
+        d.workouts += [open("b", 2), open("empty", 1, done: false)]
+        // Nothing open here: the newest is opened, and an older one with sets goes to history.
+        var new = d
+        #expect(new.takeOpenWorkout(replacing: old, current: nil)?.id == "a")
+        #expect(new.workouts.map(\.id) == ["b"] && new.workouts[0].finishedAt != nil)
+        // One is open here: it stays, and so do the logged ones from the backup.
+        new = d
+        new.exercises.removeAll { $0.id == "mine" }
+        #expect(new.takeOpenWorkout(replacing: old, current: open("c", 4)) == nil)
+        #expect(Set(new.workouts.map(\.id)) == ["a", "b"] && new.workouts.allSatisfy { $0.finishedAt != nil })
+        #expect(new.exercises.contains { $0.id == "mine" })
+        // The same workout is not added a second time.
+        new = d
+        #expect(new.takeOpenWorkout(replacing: old, current: open("a", 3)) == nil && new.workouts.map(\.id) == ["b"])
+    }
+    @Test func deletingAnExerciseKeepsOldNumbers() throws {
+        var d = AppData()
+        d.exercises += [Exercise(id: "sled", name: "Sled", muscle: .cardio), Exercise(id: "spare", name: "Spare", muscle: .chest),
+                        Exercise(id: "now", name: "Now", muscle: .chest)]
+        var s = WorkoutSet(weight: 4, reps: 10); s.done = true
+        let start = Date(timeIntervalSince1970: 0)
+        d.workouts = [Workout(name: "Run", startedAt: start, finishedAt: start.addingTimeInterval(900), entries: [Entry(exerciseId: "sled", sets: [s])])]
+        d.routines = [Routine(name: "R", exerciseIds: ["sled", "bench"])]
+        d.deleteExercises(["sled", "spare", "now", "bench"], open: Workout(name: "Open", entries: [Entry(exerciseId: "now", sets: [s])]))
+        d = try Backup.restore(Backup.export(d))
+        #expect(d.library == Seeds.exercises && Set(d.exercises.filter(\.deleted).map(\.id)) == ["sled", "now"])
+        let i = TrainingIndex(workouts: d.workouts, exercises: d.exercises)
+        #expect(i.stats[0].volume == 0 && i.bestE1rm("sled") == 0 && i.repMaxes("sled").isEmpty)
+    }
+    @Test func datesStayPutHoweverOftenTheyAreSaved() throws {
+        func cycle(_ d: [Date]) throws -> [Date] { try Backup.decoder().decode([Date].self, from: Backup.encoder().encode(d)) }
+        let dates = (0..<5000).map { Date(timeIntervalSince1970: 1_798_000_000 + Double($0) * 1.0007) }
+        let once = try cycle(dates)
+        #expect(zip(dates, once).allSatisfy { abs($0.timeIntervalSince($1)) < 0.002 })
+        #expect(try cycle(once) == once)
+    }
     @Test func rejectsOtherFiles() {
         #expect(throws: (any Error).self) { try Backup.restore(Data("{}".utf8)) }
         #expect(throws: (any Error).self) { try Backup.restore(Data("hi".utf8)) }
@@ -333,6 +380,17 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
         #expect(data.workouts.allSatisfy { $0.heart != nil })
         #expect(try Backup.restore(Backup.export(data)).workouts.last?.heart == data.workouts.last?.heart)
     }
+    @Test func lateBeatsStopAtTheEndOfTheWorkout() throws {
+        func beat(_ s: Double, _ kcal: Double) -> HeartSample { HeartSample(date: at(s), bpm: 120, calories: kcal) }
+        var log = HeartLog(workoutId: "w")
+        log.add([beat(0, 0), beat(60, 10)], calories: 10)
+        #expect(log.summary(start: at(0), end: at(600), maxRate: 190)?.calories == 10)
+        log.add([beat(300, 50), beat(590, 98), beat(900, 160)])
+        let s = log.summary(start: at(0), end: at(600), maxRate: 190)
+        #expect(s?.calories == 98)
+        // Beats saved before each had its own count still load.
+        #expect(try Backup.decoder().decode(HeartSample.self, from: Data(#"{"date":"2026-01-01T10:00:00Z","bpm":90}"#.utf8)).calories == nil)
+    }
     @Test func damagedHeartRateNeverBlocksABackup() throws {
         for bad in ["\"\"", "7", "[]", "{\"average\":\"x\",\"peak\":1e99,\"zones\":[1],\"line\":\"\",\"step\":0}"] {
             let json = "{\"id\":\"a\",\"name\":\"Push\",\"startedAt\":\"2026-01-01T10:00:00Z\",\"entries\":[],\"heart\":\(bad)}"
@@ -349,7 +407,7 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
     }
     @Test func watchCatchesUpAfterBeingOutOfReach() {
         func state(_ id: String, _ v: Int) -> WatchState {
-            WatchState(workoutId: id, version: v, name: "Push", startedAt: start, exercise: "Bench Press", nextSet: "Set 1 of 3", setId: "s",
+            WatchState(workoutId: id, version: v, name: "Push", startedAt: start, exercise: "Bench Press", next: nil,
                        doneSets: 0, totalSets: 3, restStart: nil, restEnd: nil, maxRate: 190)
         }
         let now = state("b", 4), saved = { (id: String) in id == "a" }
@@ -363,7 +421,7 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
         #expect(state("b", 5).replaces(now) && !state("b", 3).replaces(now) && state("c", 1).replaces(now) && now.replaces(nil))
     }
     @Test func messagesRoundTrip() throws {
-        let sent: [WatchMessage] = [.beats([beat(1.25, 140)], calories: 3.5, workoutId: nil, version: 2), .completeSet("x"), .skipRest]
+        let sent: [WatchMessage] = [.beats([beat(1.25, 140)], calories: 3.5, workoutId: nil, version: 2), .completeSet("x", weight: 187.5, reps: 5), .completeSet("y", weight: nil, reps: 9), .skipRest]
         #expect(try JSONDecoder().decode([WatchMessage].self, from: JSONEncoder().encode(sent)) == sent)
         let finish = PhoneMessage.finish(workoutId: "a", save: true)
         #expect(try JSONDecoder().decode(PhoneMessage.self, from: JSONEncoder().encode(finish)) == finish)
@@ -424,5 +482,58 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
     @Test func everyTrainableMuscleIsOnTheMap() {
         #expect(Set((BodyMap.front + BodyMap.back).map(\.muscle)) == Set(Muscle.trainable))
         #expect(Set((BodyMap.front + BodyMap.back).map(\.id)).count == BodyMap.front.count + BodyMap.back.count)
+    }
+
+    @Test func placesCountWarmupsApart() {
+        let e = Entry(exerciseId: "x", sets: [WorkoutSet(type: .warmup), WorkoutSet(type: .warmup), WorkoutSet(), WorkoutSet(type: .drop)])
+        #expect(e.sets.indices.map(e.place) == ["Warm-up 1 of 2", "Warm-up 2 of 2", "Set 1 of 2", "Set 2 of 2"])
+        #expect(e.place(of: 9) == "")
+    }
+
+    @Test func aRestThatRanOutStillTapsTheWrist() {
+        let now = Date(timeIntervalSince1970: 1000)
+        #expect(WatchSync.ranOut(now.addingTimeInterval(0.4), now: now) && WatchSync.ranOut(now.addingTimeInterval(-3), now: now))
+        #expect(!WatchSync.ranOut(now.addingTimeInterval(30), now: now) && !WatchSync.ranOut(nil, now: now))
+    }
+
+    @Test func watchChangesTheNextSet() {
+        let bench = Exercise(id: "bench", name: "Bench Press", muscle: .chest)
+        let next = WatchSet(set: WorkoutSet(id: "a", weight: 187.5, reps: 5), exercise: bench, place: "Set 1 of 2", step: 5)
+        #expect(next.line() == "Set 1 of 2  ·  187.5 lb × 5 reps" && next.edited(weightClicks: 0, repClicks: 0) == next.set)
+        let more = next.edited(weightClicks: 1, repClicks: -9)
+        #expect(more.weight == 192.5 && more.reps == 1 && next.line(more) == "Set 1 of 2  ·  192.5 lb × 1 rep")
+        #expect(next.edited(weightClicks: -99, repClicks: 0).weight == nil)
+        let blank = WatchSet(set: WorkoutSet(id: "a"), exercise: bench, place: "Set 1 of 1", step: 0.1)
+        #expect(blank.line() == "Set 1 of 1" && blank.edited(weightClicks: 3, repClicks: 8).weight == 0.3)
+
+        var w = Workout(name: "Push", entries: [Entry(exerciseId: "bench", sets: [next.set, WorkoutSet(id: "b")])])
+        #expect(w.completeNext("b", weight: 1, reps: 1) == nil && w.completeNext("a", weight: 1, reps: 0) == nil && w.doneSets == 0)
+        #expect(w.completeNext("a", weight: 192.5, reps: 4)?.done == true)
+        // The next blank set takes the numbers that were really lifted, and the same message again changes nothing.
+        #expect(w.entries[0].sets[1].weight == 192.5 && w.entries[0].sets[1].reps == 4 && w.completeNext("a", weight: 1, reps: 1) == nil)
+    }
+
+    @Test func cardioNeverGainsPounds() {
+        let day = Date(timeIntervalSince1970: 1_700_000_000), run = Exercise(id: "run", name: "Run", muscle: .cardio)
+        let lift = Exercise(id: "lift", name: "Lift", muscle: .chest)
+        let done = { (id: String, n: Double) in Entry(exerciseId: id, sets: [WorkoutSet(weight: n, reps: 20, done: true)]) }
+        let w = Workout(name: "A", startedAt: day, finishedAt: day.addingTimeInterval(1800), entries: [done("run", 2), done("lift", 100)])
+        let index = TrainingIndex(workouts: [w], exercises: [run, lift])
+        #expect(Planner.entry("run", index: index, targetReps: 20, increment: 5).sets[0].weight == 2)
+        #expect(Planner.entry("lift", index: index, targetReps: 20, increment: 5).sets[0].weight == 105)
+        #expect(index.topLifts(5).map(\.id) == ["lift"])
+    }
+
+    @Test func rangesMatchASlowSearch() {
+        let index = TrainingIndex(workouts: SampleData.make().workouts), all = index.stats
+        for (a, b) in [(0, 1), (3, 9), (0, all.count - 1), (5, 5)] {
+            let range = all[a].date..<all[b].date
+            #expect(Array(index.stats(in: range)) == all.filter { range.contains($0.date) })
+        }
+        #expect(index.stats(in: .distantPast ..< .distantFuture).count == all.count && TrainingIndex().stats(in: .distantPast ..< .distantFuture).isEmpty)
+    }
+
+    @Test func shortNumbersDropAnEmptyDecimal() {
+        #expect([9999, 10_000, 12_400, 57_840, 99_960, 128_000].map(Format.short) == ["9999", "10k", "12.4k", "57.8k", "100k", "128k"])
     }
 }
