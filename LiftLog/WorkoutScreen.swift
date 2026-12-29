@@ -35,7 +35,7 @@ struct ActiveWorkoutView: View {
                         Label("Add exercise", systemImage: "plus").font(.headline).frame(maxWidth: .infinity, minHeight: 50)
                     }
                     .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    Button("Finish workout") { workout.doneSets == 0 ? (confirmEmpty = true) : finish() }
+                    Button("Finish workout") { finish() }
                         .buttonStyle(PrimaryButtonStyle())
                 }
                 .scrollDismissesKeyboard(.interactively)
@@ -51,7 +51,7 @@ struct ActiveWorkoutView: View {
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        Button("Finish workout", systemImage: "checkmark") { workout.doneSets == 0 ? (confirmEmpty = true) : finish() }
+                        Button("Finish workout", systemImage: "checkmark") { finish() }
                         Button("Discard workout", systemImage: "trash", role: .destructive) { confirmDiscard = true }
                     } label: { Image(systemName: "ellipsis.circle") }
                         .accessibilityLabel("Workout options")
@@ -75,6 +75,7 @@ struct ActiveWorkoutView: View {
     }
 
     private func finish() {
+        if workout.doneSets == 0 { confirmEmpty = true; return }
         focus = nil
         withAnimation { model.finishWorkout() }
     }
@@ -227,7 +228,7 @@ private struct SetRow: View {
             field(.reps, Binding(get: { set.reps.map(Double.init) }, set: { new in edit { $0.reps = new.map { Int(min($0, 9999)) } } }), exercise.repsLabel, "0", false)
             field(.rpe, Binding(get: { set.rpe }, set: { new in edit { $0.rpe = new.map { min($0, 10) } } }), "RPE", "–", true)
             Button {
-                if model.toggle(entryId, set.id) {
+                if model.toggle(set.id) {
                     if focus.wrappedValue?.set == set.id { focus.wrappedValue = nil }
                 } else {
                     focus.wrappedValue = SetField(set: set.id, kind: .reps)

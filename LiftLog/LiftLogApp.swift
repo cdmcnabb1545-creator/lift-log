@@ -3,8 +3,12 @@ import SwiftUI
 
 @main
 struct LiftLogApp: App {
-    @State private var model = AppModel.launch()
+    @State private var model = AppModel.shared
     @Environment(\.scenePhase) private var phase
+
+    init() {
+        WorkoutActions.run = { await AppModel.shared.perform($0) }
+    }
 
     var body: some Scene {
         WindowGroup {

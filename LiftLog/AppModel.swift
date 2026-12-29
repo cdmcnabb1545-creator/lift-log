@@ -2,13 +2,16 @@ import LiftLogCore
 import SwiftUI
 import UserNotifications
 
-struct RestTimer: Equatable {
+struct RestTimer: Codable, Equatable, Sendable {
     var start: Date
     var end: Date
 }
 
 @MainActor @Observable
 final class AppModel {
+    /// One model for the screens and for Live Activity buttons, which can start the app in the background.
+    static let shared = launch()
+
     private(set) var data: AppData
     /// Kept apart from `data` so typing a weight never rewrites the whole history.
     private(set) var active: Workout?
@@ -45,12 +48,14 @@ final class AppModel {
     }
 
     /// `-demo` opens with sample workouts and saves nothing. `-tab progress` picks the first screen, `-workout` starts one.
-    static func launch() -> AppModel {
+    private static func launch() -> AppModel {
         let args = ProcessInfo.processInfo.arguments
         guard args.contains("-demo") else {
             let store = FileStore(), loaded = store.load()
             let model = AppModel(data: loaded.data, active: loaded.active, store: store)
             model.problem = loaded.problem
+            // Closing the app does not cancel a rest that is still running.
+            if model.active != nil, let rest = loaded.rest, rest.end > Date() { model.setRest(rest) }
             return model
         }
         let model = AppModel(data: SampleData.make())
@@ -59,7 +64,7 @@ final class AppModel {
             model.start(model.suggestion)
             if let e = model.active?.entries.first, let s = e.sets.first {
                 model.updateSet(e.id, s.id) { $0.weight = $0.weight ?? 185; $0.reps = $0.reps ?? 5 }
-                model.toggle(e.id, s.id)
+                model.toggle(s.id)
             }
         }
         return model
@@ -178,19 +183,23 @@ final class AppModel {
 
     /// Checks a set off, carries its numbers to the next blank set and starts the rest timer. False when reps are missing.
     @discardableResult
-    func toggle(_ entryId: String, _ setId: String) -> Bool {
-        guard let set = active?.entries.first(where: { $0.id == entryId })?.sets.first(where: { $0.id == setId }) else { return false }
-        if !set.done && (set.reps ?? 0) <= 0 { return false }
-        updateEntry(entryId) { e in
-            guard let i = e.sets.firstIndex(where: { $0.id == setId }) else { return }
-            e.sets[i].done.toggle()
-            if e.sets[i].done, i + 1 < e.sets.count, !e.sets[i + 1].done {
-                if e.sets[i + 1].weight == nil { e.sets[i + 1].weight = set.weight }
-                if e.sets[i + 1].reps == nil { e.sets[i + 1].reps = set.reps }
-            }
-        }
-        if !set.done && set.type != .warmup { startRest(data.settings.restSeconds) }
+    func toggle(_ setId: String) -> Bool {
+        guard var w = active, let set = w.toggleSet(setId) else { return false }
+        setActive(w)
+        if set.done && set.type != .warmup { startRest(data.settings.restSeconds) }
         return true
+    }
+
+    /// Runs a Live Activity button, then waits until it is saved and shown, because iOS may suspend the app right after.
+    func perform(_ action: WorkoutAction) async {
+        switch action {
+        case .completeSet(let id):
+            // A stale button can name a set that is already done. Leave that one alone.
+            if let next = active?.nextSet, next.entry.sets[next.index].id == id { toggle(id) }
+        case .skipRest: stopRest()
+        }
+        flush()
+        await live.settled()
     }
 
     func finishWorkout() {
@@ -201,6 +210,13 @@ final class AppModel {
         change { $0.workouts.append(done) }
         summary = index.stat(done.id)
         setActive(nil)
+    }
+
+    /// Replaces a saved workout with its edited copy, or adds one logged after the fact.
+    func saveWorkout(_ w: Workout) {
+        change { d in
+            if let i = d.workouts.firstIndex(where: { $0.id == w.id }) { d.workouts[i] = w } else { d.workouts.append(w) }
+        }
     }
 
     func discardWorkout() {
@@ -225,6 +241,7 @@ final class AppModel {
     func stopRest() { setRest(nil) }
 
     private func setRest(_ new: RestTimer?) {
+        if rest != new { store?.save(rest: new) }
         rest = new
         restTask?.cancel()
         let center = UNUserNotificationCenter.current()
@@ -251,16 +268,18 @@ final class AppModel {
 
     private func liveState() -> WorkoutActivityAttributes.ContentState? {
         guard let w = active else { return nil }
-        let entry = w.currentEntry ?? w.entries.last
-        var next = "All sets done"
-        if let entry, let i = entry.sets.firstIndex(where: { !$0.done }) {
-            let s = entry.sets[i], ex = exercise(entry.exerciseId)
+        var next = "All sets done", setId: String?
+        if let (entry, i) = w.nextSet {
+            let s = entry.sets[i]
             next = "Set \(i + 1) of \(entry.sets.count)"
-            if s.reps != nil { next += "  ·  " + s.text(for: ex) }
+            if (s.reps ?? 0) > 0 {
+                next += "  ·  " + s.text(for: exercise(entry.exerciseId))
+                setId = s.id
+            }
         }
-        let title = entry.map { exercise($0.exerciseId).name } ?? w.name
+        let title = (w.nextSet?.entry ?? w.entries.last).map { exercise($0.exerciseId).name } ?? w.name
         return WorkoutActivityAttributes.ContentState(
             exercise: title, nextSet: next, doneSets: w.doneSets, totalSets: w.totalSets,
-            volume: w.volume(cardio: cardioIds), restStart: rest?.start, restEnd: rest?.end)
+            volume: w.volume(cardio: cardioIds), restStart: rest?.start, restEnd: rest?.end, setId: setId)
     }
 }

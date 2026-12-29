@@ -14,7 +14,8 @@ To look around with sample workouts, turn on the `-demo` argument in the scheme.
 
 - Log sets with weight, reps and RPE, with warm-ups, drop sets, a plate calculator and a rest timer
 - Workout clock, weight lifted, set count and exercise count as you go
-- Live Activity on the Lock Screen and in the Dynamic Island
+- Live Activity on the Lock Screen and in the Dynamic Island, with buttons to check off a set and skip rest
+- Edit a saved workout, or log one after the fact
 - Suggested workout for your split, based on rest, weekly sets per muscle and the lifts you use
 - Animated demo and primary/secondary map across 20 muscles for all 97 built-in exercises
 - Total weight per day, workouts per week, monthly comparison, records and one-rep-max charts
@@ -23,6 +24,5 @@ To look around with sample workouts, turn on the `-demo` argument in the scheme.
 
 ## Next
 
-- Buttons on the Live Activity to check off a set or skip rest
 - Apple Watch app with heart rate (needs HealthKit and a real watch to test)
 - Food log. Meals imported from the web version are kept but not shown yet.

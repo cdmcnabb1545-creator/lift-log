@@ -118,11 +118,12 @@ struct Page<Content: View>: View {
 
 struct ChangeLabel: View {
     let comparison: Comparison
-    let unit: String
+    /// What it is compared with, such as "last week".
+    let than: String
 
     var body: some View {
         if let c = comparison.volumeChange {
-            Label("\(abs(c))% \(c >= 0 ? "more" : "less") weight than last \(unit)\(comparison.partial ? " by this day" : "")",
+            Label("\(abs(c))% \(c >= 0 ? "more" : "less") weight than \(than)\(comparison.partial ? " by this day" : "")",
                   systemImage: c >= 0 ? "arrow.up.right" : "arrow.down.right")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(c >= 0 ? Theme.good : Theme.bad)

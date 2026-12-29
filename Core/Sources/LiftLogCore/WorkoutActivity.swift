@@ -12,10 +12,12 @@ public struct WorkoutActivityAttributes: ActivityAttributes {
         public var volume: Double
         public var restStart: Date?
         public var restEnd: Date?
+        /// The set a Done button would check off. Nil when there is none, or its reps are blank.
+        public var setId: String?
 
-        public init(exercise: String, nextSet: String, doneSets: Int, totalSets: Int, volume: Double, restStart: Date?, restEnd: Date?) {
+        public init(exercise: String, nextSet: String, doneSets: Int, totalSets: Int, volume: Double, restStart: Date?, restEnd: Date?, setId: String?) {
             self.exercise = exercise; self.nextSet = nextSet; self.doneSets = doneSets; self.totalSets = totalSets
-            self.volume = volume; self.restStart = restStart; self.restEnd = restEnd
+            self.volume = volume; self.restStart = restStart; self.restEnd = restEnd; self.setId = setId
         }
     }
 

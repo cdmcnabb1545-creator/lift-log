@@ -37,7 +37,7 @@ struct ProgressScreen: View {
                 Stat(Format.short(s.volume), "lb lifted"); Stat("\(s.workouts)", s.workouts == 1 ? "workout" : "workouts")
                 Stat("\(s.sets)", "sets"); Stat("\(s.records)", s.records == 1 ? "record" : "records")
             }
-            ChangeLabel(comparison: c, unit: span.rawValue.lowercased())
+            ChangeLabel(comparison: c, than: "last " + span.rawValue.lowercased())
             if s.workouts > 0 {
                 Text("\(s.minutes) minutes trained, \(s.minutes / s.workouts) per workout").font(.footnote).foregroundStyle(.secondary)
             }

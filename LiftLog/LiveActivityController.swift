@@ -16,7 +16,8 @@ final class LiveActivityController {
             return
         }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        let content = ActivityContent(state: state, staleDate: nil)
+        // Going stale redraws it when rest runs out, even while the app is asleep.
+        let content = ActivityContent(state: state, staleDate: state.restEnd)
         let running = Activity<Attributes>.activities.contains { $0.attributes.workoutId == workout.id && $0.activityState == .active }
         if !running {
             _ = try? Activity.request(attributes: Attributes(workoutId: workout.id, name: workout.name, startedAt: workout.startedAt),
@@ -32,6 +33,9 @@ final class LiveActivityController {
             enqueue { for a in Activity<Attributes>.activities where a.attributes.workoutId == id { await a.update(content) } }
         }
     }
+
+    /// Waits for updates already on their way.
+    func settled() async { await pending?.value }
 
     /// Runs updates one after another so an older one never lands last.
     private func enqueue(_ work: @escaping @Sendable () async -> Void) {

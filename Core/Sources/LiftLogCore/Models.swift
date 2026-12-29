@@ -193,6 +193,44 @@ public struct Workout: Codable, Identifiable, Hashable, Sendable {
     }
     /// First exercise with a set still to do.
     public var currentEntry: Entry? { entries.first { !$0.isComplete } }
+    /// The next set to do, and its place in its exercise.
+    public var nextSet: (entry: Entry, index: Int)? {
+        for e in entries { if let i = e.sets.firstIndex(where: { !$0.done }) { return (e, i) } }
+        return nil
+    }
+
+    /// Checks a set off, or back on, and carries its numbers to the next blank set.
+    /// Returns the set as it now is, or nil if nothing changed because it is gone or has no reps.
+    public mutating func toggleSet(_ id: String) -> WorkoutSet? {
+        for e in entries.indices {
+            guard let i = entries[e].sets.firstIndex(where: { $0.id == id }) else { continue }
+            let set = entries[e].sets[i]
+            if !set.done && (set.reps ?? 0) <= 0 { return nil }
+            entries[e].sets[i].done.toggle()
+            if !set.done, i + 1 < entries[e].sets.count, !entries[e].sets[i + 1].done {
+                if entries[e].sets[i + 1].weight == nil { entries[e].sets[i + 1].weight = set.weight }
+                if entries[e].sets[i + 1].reps == nil { entries[e].sets[i + 1].reps = set.reps }
+            }
+            return entries[e].sets[i]
+        }
+        return nil
+    }
+
+    /// This edited copy, ready to replace `original`: only sets with reps, all checked off, and no empty exercises.
+    /// The exact length is kept unless the minutes were changed.
+    public func corrected(from original: Workout, minutes: Int) -> Workout {
+        var w = self
+        w.name = name.trimmingCharacters(in: .whitespaces)
+        w.entries = entries.compactMap { e in
+            var e = e
+            e.sets = e.sets.filter { ($0.reps ?? 0) > 0 }.map { var s = $0; s.done = true; return s }
+            return e.sets.isEmpty ? nil : e
+        }
+        let exact = original.finishedAt.map { $0.timeIntervalSince(original.startedAt) }
+        let length = minutes == original.minutes ? exact ?? 0 : Double(min(max(minutes, 0), 1440)) * 60
+        w.finishedAt = startedAt.addingTimeInterval(length)
+        return w
+    }
 
     /// Working-set weight times reps. Cardio is left out because its "weight" is miles.
     public func volume(cardio: Set<String>) -> Double {

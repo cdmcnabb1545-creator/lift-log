@@ -5,6 +5,7 @@ struct HistoryView: View {
     @Environment(AppModel.self) private var model
     @State private var month = Date()
     @State private var day: Date?
+    @State private var logging = false
 
     var body: some View {
         let cal = model.index.calendar
@@ -26,6 +27,7 @@ struct HistoryView: View {
                         }
                     }
                 }
+                if day == nil, !stats.isEmpty { monthTotals(cal, interval) }
                 ForEach(stats.reversed()) { s in
                     NavigationLink(value: s.id) { row(s) }.buttonStyle(.plain)
                 }
@@ -37,6 +39,19 @@ struct HistoryView: View {
             }
             .navigationTitle("History")
             .navigationDestination(for: String.self) { WorkoutDetailView(id: $0) }
+            .toolbar { Button { logging = true } label: { Image(systemName: "plus") }.accessibilityLabel("Log past workout") }
+            .sheet(isPresented: $logging) { WorkoutEditor() }
+        }
+    }
+
+    private func monthTotals(_ cal: Calendar, _ interval: DateInterval) -> some View {
+        let c = model.index.compare(.month, containing: interval.start), s = c.current
+        return Card {
+            HStack {
+                Stat(Format.short(s.volume), "lb lifted"); Stat("\(s.workouts)", s.workouts == 1 ? "workout" : "workouts")
+                Stat("\(s.minutes)", "minutes"); Stat("\(s.records)", s.records == 1 ? "record" : "records")
+            }
+            ChangeLabel(comparison: c, than: c.partial ? "last month" : "the month before")
         }
     }
 
@@ -117,6 +132,7 @@ struct WorkoutDetailView: View {
     @Environment(\.dismiss) private var dismiss
     let id: String
     @State private var confirmDelete = false
+    @State private var editing = false
 
     var body: some View {
         if let w = model.data.workouts.first(where: { $0.id == id }), let s = model.index.stat(id) {
@@ -155,8 +171,10 @@ struct WorkoutDetailView: View {
             .navigationTitle(w.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                Button("Edit") { editing = true }
                 Button(role: .destructive) { confirmDelete = true } label: { Image(systemName: "trash") }.accessibilityLabel("Delete workout")
             }
+            .sheet(isPresented: $editing) { WorkoutEditor(editing: w) }
             .confirmationDialog("Delete this workout?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
                     dismiss()

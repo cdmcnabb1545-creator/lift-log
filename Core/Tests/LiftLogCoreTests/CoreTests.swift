@@ -226,6 +226,34 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
         let f = w.finished(at: now.addingTimeInterval(600))
         #expect(f.entries.count == 1 && f.doneSets == 1 && f.minutes == 10)
     }
+    @Test func togglingASet() {
+        var w = Workout(name: "a", startedAt: now, entries: [Entry(exerciseId: "bench", sets: [set(185, 5, done: false), WorkoutSet(), WorkoutSet(weight: 200)])])
+        let ids = w.entries[0].sets.map(\.id)
+        #expect(w.nextSet?.index == 0)
+        #expect(w.toggleSet(ids[1]) == nil && w.toggleSet("gone") == nil && w.doneSets == 0)
+        #expect(w.toggleSet(ids[0])?.done == true)
+        #expect(w.nextSet?.index == 1 && w.entries[0].sets[1].weight == 185 && w.entries[0].sets[1].reps == 5)
+        _ = w.toggleSet(ids[1])
+        #expect(w.entries[0].sets[2].weight == 200 && w.entries[0].sets[2].reps == 5)
+        #expect(w.toggleSet(ids[1])?.done == false && w.nextSet?.index == 1)
+        _ = w.toggleSet(ids[1]); _ = w.toggleSet(ids[2])
+        #expect(w.nextSet == nil && w.doneSets == 3)
+    }
+    @Test func correctingASavedWorkout() {
+        let old = workout(3, [("bench", [set(185, 5)]), ("ohp", [set(95, 5)])], minutes: 61.3)
+        var w = old
+        w.startedAt = ago(4)
+        w.name = " Push "
+        w.entries[0].sets[0].weight = 190
+        w.entries[0].sets.append(WorkoutSet(weight: 190))
+        w.entries[1].sets = []
+        let kept = w.corrected(from: old, minutes: old.minutes)
+        #expect(kept.id == old.id && kept.name == "Push" && kept.entries.count == 1 && kept.entries[0].sets.count == 1)
+        #expect(abs(kept.finishedAt!.timeIntervalSince(ago(4)) - 61.3 * 60) < 0.01)
+        #expect(w.corrected(from: old, minutes: 45).minutes == 45)
+        #expect(w.corrected(from: old, minutes: -5).finishedAt == ago(4))
+        #expect(index([kept]).stats.first?.volume == 950)
+    }
     @Test func shortWorkoutsCountAsOneMinute() {
         #expect(workout(0, [("bench", [set(1, 1)])], minutes: 0.2).minutes == 1)
         #expect(workout(0, [("bench", [set(1, 1)])], minutes: 42).minutes == 42)

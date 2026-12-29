@@ -4,6 +4,7 @@ Native iPhone workout tracker. SwiftUI, iOS 17 and later, no third-party package
 
 - `Core/`: Swift package with models, training math, suggestions, exercise demos and the body map. No UI. Builds on Linux.
 - `LiftLog/`: the app. `AppModel` owns all state; views read it and call its methods.
+- `Shared/`: compiled into both the app and the widget. Holds the Live Activity buttons, which iOS runs inside the app.
 - `LiftLogWidgets/`: the Live Activity. Its data type is in `Core/Sources/LiftLogCore/WorkoutActivity.swift`.
 
 ## Checks
@@ -13,7 +14,7 @@ Native iPhone workout tracker. SwiftUI, iOS 17 and later, no third-party package
 - On a Mac: `xcodebuild build -project LiftLog.xcodeproj -scheme LiftLog -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO`
 - CI runs all of this on every pull request and uploads screenshots. Never merge with a failing check.
 
-New files in `LiftLog/` and `LiftLogWidgets/` join their target automatically. Do not edit the project file for them.
+New files in `LiftLog/`, `Shared/` and `LiftLogWidgets/` join their target automatically. Do not edit the project file for them.
 
 ## Code Review Rules
 
