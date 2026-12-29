@@ -167,6 +167,13 @@ public struct Entry: Codable, Identifiable, Hashable, Sendable {
     }
 
     public var isComplete: Bool { !sets.isEmpty && sets.allSatisfy(\.done) }
+    /// "Set 1 of 3" or "Warm-up 2 of 2", counted apart like the numbers in the set list.
+    public func place(of index: Int) -> String {
+        guard sets.indices.contains(index) else { return "" }
+        let warmup = sets[index].type == .warmup
+        let same = sets.indices.filter { (sets[$0].type == .warmup) == warmup }
+        return "\(warmup ? "Warm-up" : "Set") \(same.count { $0 <= index }) of \(same.count)"
+    }
 }
 
 public struct Workout: Codable, Identifiable, Hashable, Sendable {

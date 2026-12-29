@@ -114,7 +114,7 @@ struct HistoryView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(volume == nil)
+        .disabled(volume == nil && !selected)
         .accessibilityLabel(Text(date, format: .dateTime.month(.wide).day()))
         .accessibilityValue(volume.map { "\(Format.short($0)) pounds lifted" } ?? "No workout")
     }

@@ -1,31 +1,41 @@
 import Foundation
-import LiftLogCore
+
+public struct RestTimer: Codable, Equatable, Sendable {
+    public var start: Date
+    public var end: Date
+    public init(start: Date, end: Date) { self.start = start; self.end = end }
+}
 
 /// Small JSON files, written in order on one background queue so the interface never waits for the disk.
-final class FileStore: @unchecked Sendable {
+public final class FileStore: @unchecked Sendable {
     private let queue = DispatchQueue(label: "liftlog.store", qos: .utility)
     private let folder: URL
     private var dataURL: URL { folder.appendingPathComponent("liftlog.json") }
     private var restURL: URL { folder.appendingPathComponent("rest.json") }
     private var heartURL: URL { folder.appendingPathComponent("heart.json") }
     private var activeURL: URL { folder.appendingPathComponent("active-workout.json") }
-    var onError: (@Sendable (String) -> Void)?
+    /// True when iOS would not hand over a saved file, such as before the first unlock after a restart.
+    /// Nothing is written while it is true, so the real log cannot be replaced by an empty one.
+    public private(set) var isLocked = false
+    public static let lockedMessage = "Your saved log can't be opened right now. Nothing has been changed. Close Lift Log and open it again."
+    public var onError: (@Sendable (String) -> Void)?
 
-    init(folder: URL = URL.applicationSupportDirectory) {
+    public init(folder: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]) {
         self.folder = folder
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
-    struct Loaded {
-        var data = AppData()
-        var active: Workout?
-        var rest: RestTimer?
-        var heart: HeartLog?
-        var problem: String?
+    public struct Loaded {
+        public var data = AppData()
+        public var active: Workout?
+        public var rest: RestTimer?
+        public var heart: HeartLog?
+        public var problem: String?
     }
 
-    func load() -> Loaded {
+    public func load() -> Loaded {
         var out = Loaded()
+        isLocked = false
         if let saved: AppData = read(dataURL, problem: &out.problem) { out.data = saved }
         out.active = read(activeURL, problem: &out.problem)
         // Only a countdown, so an unreadable one is not worth a warning.
@@ -36,11 +46,17 @@ final class FileStore: @unchecked Sendable {
         return out
     }
 
-    /// A file that cannot be read is moved aside, never overwritten.
+    /// A damaged file is moved aside, never overwritten.
     private func read<T: Decodable>(_ url: URL, problem: inout String?) -> T? {
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let saved: Data
+        do { saved = try Data(contentsOf: url) } catch {
+            isLocked = true
+            problem = Self.lockedMessage
+            return nil
+        }
         do {
-            return try Backup.decoder().decode(T.self, from: Data(contentsOf: url))
+            return try Backup.decoder().decode(T.self, from: saved)
         } catch {
             let aside = folder.appendingPathComponent("unreadable-\(Int(Date().timeIntervalSince1970))-\(url.lastPathComponent)")
             try? FileManager.default.moveItem(at: url, to: aside)
@@ -49,23 +65,25 @@ final class FileStore: @unchecked Sendable {
         }
     }
 
-    func save(_ data: AppData) { write(data, to: dataURL) }
+    public func save(_ data: AppData) { write(data, to: dataURL) }
 
-    func save(active: Workout?) { write(active, orRemove: activeURL) }
-    func save(rest: RestTimer?) { write(rest, orRemove: restURL) }
-    func save(heart: HeartLog?) { write(heart, orRemove: heartURL) }
+    public func save(active: Workout?) { write(active, orRemove: activeURL) }
+    public func save(rest: RestTimer?) { write(rest, orRemove: restURL) }
+    public func save(heart: HeartLog?) { write(heart, orRemove: heartURL) }
 
     private func write<T: Encodable & Sendable>(_ value: T?, orRemove url: URL) {
+        guard !isLocked else { return }
         if let value { write(value, to: url); return }
         queue.async { try? FileManager.default.removeItem(at: url) }
     }
 
     private func write<T: Encodable & Sendable>(_ value: T, to url: URL) {
+        guard !isLocked else { return }
         queue.async { [onError] in
             do { try Backup.encoder().encode(value).write(to: url, options: .atomic) }
             catch { onError?("Could not save your log: \(error.localizedDescription)") }
         }
     }
 
-    func waitUntilSaved() { queue.sync {} }
+    public func waitUntilSaved() { queue.sync {} }
 }

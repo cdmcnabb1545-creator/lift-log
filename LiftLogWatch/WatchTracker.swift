@@ -28,6 +28,13 @@ final class WatchTracker: NSObject {
     /// Saving the last session. A new one waits for it.
     @ObservationIgnored private var ending = false
     @ObservationIgnored private var restTask: Task<Void, Never>?
+    @ObservationIgnored private var quiet: Task<Void, Never>?
+    @ObservationIgnored private var lastMirror = Date.distantPast
+    /// Kept across a restart of this app, so the iPhone can still say that the workout is over.
+    @ObservationIgnored private var lastWorkoutId: String? {
+        get { UserDefaults.standard.string(forKey: "workoutId") }
+        set { UserDefaults.standard.set(newValue, forKey: "workoutId") }
+    }
 
     nonisolated static var configuration: HKWorkoutConfiguration {
         let c = HKWorkoutConfiguration()
@@ -65,6 +72,7 @@ final class WatchTracker: NSObject {
         } catch {
             problem = "Heart rate could not start. \(error.localizedDescription)"
             session?.end()
+            builder?.discardWorkout()
             reset()
         }
     }
@@ -93,8 +101,9 @@ final class WatchTracker: NSObject {
         session.stopActivity(with: Date())
     }
 
-    private func stopped(at date: Date) async {
-        guard let session, let builder, !ending else { return }
+    /// The old session can report that it ended after a new one has begun, so it says which one it was.
+    private func stopped(_ old: HKWorkoutSession, at date: Date) async {
+        guard let session, session === old, let builder, !ending else { return }
         ending = true
         defer { ending = false }
         do {
@@ -110,15 +119,23 @@ final class WatchTracker: NSObject {
     private func reset() {
         session = nil; builder = nil; running = false
         state = nil; bpm = nil; calories = 0; outbox = []; pendingSet = nil
-        restTask?.cancel()
+        lastWorkoutId = nil
+        restTask?.cancel(); quiet?.cancel()
     }
 
     // MARK: Messages
 
-    private func beat(_ sample: HeartSample?, calories total: Double?) async {
+    private func beat(_ sample: HeartSample?, calories total: Double?, from source: HKLiveWorkoutBuilder) async {
+        guard source === builder else { return }
         if let total { calories = total }
         if let sample {
             bpm = sample.bpm
+            // An old number is worse than none, such as after the Watch slips off the wrist.
+            quiet?.cancel()
+            quiet = Task {
+                try? await Task.sleep(for: .seconds(60))
+                if !Task.isCancelled { bpm = nil }
+            }
             outbox.append(sample)
             // About five hours of beats, in case the iPhone was left behind.
             if outbox.count > 4000 { outbox.removeFirst(outbox.count - 4000) }
@@ -132,32 +149,35 @@ final class WatchTracker: NSObject {
         defer { sending = false }
         // Small enough for one message, so a long gap is caught up over several beats.
         let batch = Array(outbox.prefix(500))
-        let message = WatchMessage.beats(batch, calories: calories, workoutId: state?.workoutId, version: state?.version ?? 0)
+        let message = WatchMessage.beats(batch, calories: calories, workoutId: state?.workoutId ?? lastWorkoutId, version: state?.version ?? 0)
         do {
             try await session.sendToRemoteWorkoutSession(data: JSONEncoder().encode(message))
             let sent = Set(batch)
             outbox.removeAll { sent.contains($0) }
         } catch {
-            // Kept in the outbox for the next beat.
+            // Kept in the outbox for the next beat. The iPhone may be back in reach, so ask it to listen again now and then.
+            guard Date().timeIntervalSince(lastMirror) > 20 else { return }
+            lastMirror = Date()
+            try? await session.startMirroringToCompanionDevice()
         }
     }
 
     func completeSet() {
         guard let id = state?.setId, pendingSet == nil else { return }
         pendingSet = id
-        ask(.completeSet(id))
+        ask(.completeSet(id), set: id)
     }
 
     func skipRest() { ask(.skipRest) }
 
-    private func ask(_ message: WatchMessage) {
+    private func ask(_ message: WatchMessage, set: String? = nil) {
         guard let session else { return failed() }
         Task {
             do {
                 try await session.sendToRemoteWorkoutSession(data: JSONEncoder().encode(message))
                 // The answer is a new state. Without one, let the person try again.
                 try? await Task.sleep(for: .seconds(4))
-                pendingSet = nil
+                if pendingSet == set { pendingSet = nil }
             } catch { failed() }
         }
     }
@@ -177,9 +197,10 @@ final class WatchTracker: NSObject {
             guard new.replaces(state) else { return }
             if let old = state, new.doneSets > old.doneSets { WKInterfaceDevice.current().play(.success) }
             if new.setId != pendingSet || new.doneSets != state?.doneSets { pendingSet = nil }
-            let restChanged = new.restEnd != state?.restEnd
+            let oldEnd = state?.restEnd
             state = new
-            if restChanged { scheduleRestTap(new.restEnd) }
+            lastWorkoutId = new.workoutId
+            if new.restEnd != oldEnd, new.restEnd != nil || !WatchSync.ranOut(oldEnd, now: Date()) { scheduleRestTap(new.restEnd) }
         }
     }
 
@@ -208,11 +229,11 @@ extension WatchTracker: HKWorkoutSessionDelegate {
     nonisolated func workoutSession(_ session: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState,
                                     from fromState: HKWorkoutSessionState, date: Date) {
         guard toState == .stopped || toState == .ended else { return }
-        Task { @MainActor in await self.stopped(at: date) }
+        Task { @MainActor in await self.stopped(session, at: date) }
     }
 
     nonisolated func workoutSession(_ session: HKWorkoutSession, didFailWithError error: Error) {
-        Task { @MainActor in await self.stopped(at: Date()) }
+        Task { @MainActor in await self.stopped(session, at: Date()) }
     }
 
     nonisolated func workoutSession(_ session: HKWorkoutSession, didDisconnectFromRemoteDeviceWithError error: Error?) {
@@ -236,7 +257,7 @@ extension WatchTracker: HKLiveWorkoutBuilderDelegate {
         }
         if collectedTypes.contains(energy) { total = workoutBuilder.statistics(for: energy)?.sumQuantity()?.doubleValue(for: .kilocalorie()) }
         guard sample != nil || total != nil else { return }
-        Task { @MainActor [sample, total] in await self.beat(sample, calories: total) }
+        Task { @MainActor [sample, total] in await self.beat(sample, calories: total, from: workoutBuilder) }
     }
 
     nonisolated func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {}

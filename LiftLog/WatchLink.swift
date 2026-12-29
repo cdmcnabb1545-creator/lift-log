@@ -26,8 +26,16 @@ final class WatchLink: NSObject {
     @ObservationIgnored private var quiet: Task<Void, Never>?
     @ObservationIgnored private var lastSave = Date.distantPast
     @ObservationIgnored private var lastAsked = Date.distantPast
+    /// The person stopped heart rate on the Watch, so it is not started again unless they ask.
+    @ObservationIgnored private var stoppedOnWatch = false
     /// A new workout began while the Watch was still closing the last one.
     @ObservationIgnored private var reopen = false
+
+    /// Used when the saved files could only be read after launch.
+    func restore(_ saved: HeartLog?) {
+        log = saved
+        calories = saved?.calories ?? 0
+    }
 
     init(store: FileStore?, log: HeartLog? = nil) {
         self.store = store
@@ -61,8 +69,14 @@ final class WatchLink: NSObject {
         send(.state(new))
     }
 
+    /// Picks heart rate up again if the Watch was in use for this workout and only lost touch.
+    func reconnect() {
+        if !stoppedOnWatch, log?.samples.isEmpty == false { openWatch() }
+    }
+
     /// Opens the Watch app if it is not already sending.
     func openWatch(newWorkout: Bool = false) {
+        stoppedOnWatch = false
         if newWorkout { reopen = session != nil; lastAsked = .distantPast }
         guard enabled, state != nil, session == nil, Date().timeIntervalSince(lastAsked) > 5 else { return }
         lastAsked = Date()
@@ -103,10 +117,10 @@ final class WatchLink: NSObject {
         if let state { send(.state(state)) }
     }
 
-    private func drop(_ old: HKWorkoutSession) {
+    private func drop(_ old: HKWorkoutSession, ended: Bool) {
         guard session === old else { return }
         session = nil; connected = false; bpm = nil
-        if reopen { openWatch(newWorkout: true) }
+        if reopen { openWatch(newWorkout: true) } else if ended, state != nil { stoppedOnWatch = true }
     }
 
     /// Sends one at a time and in order. A lost message is repaired by the reply to the next heartbeat.
@@ -120,11 +134,14 @@ final class WatchLink: NSObject {
     }
 
     func receive(_ message: WatchMessage) async {
+        // Until the saved files are readable, an open workout looks like none, and the Watch would be told to stop.
+        guard store?.isLocked != true else { return }
         switch message {
         case .completeSet(let id): await onAction?(.completeSet(id))
         case .skipRest: await onAction?(.skipRest)
         case .beats(let samples, let total, let id, let version):
-            if WatchSync.accepts(showing: id, current: state) {
+            if enabled, WatchSync.accepts(showing: id, current: state) {
+                if id != nil { reopen = false } // The Watch moved on to this workout by itself.
                 log?.add(samples, calories: total)
                 calories = log?.calories ?? 0
                 if let last = log?.samples.last, last.date.timeIntervalSinceNow > -30 {
@@ -169,15 +186,15 @@ extension WatchLink: HKWorkoutSessionDelegate {
     nonisolated func workoutSession(_ session: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState,
                                     from fromState: HKWorkoutSessionState, date: Date) {
         guard toState == .ended || toState == .stopped else { return }
-        Task { @MainActor in self.drop(session) }
+        Task { @MainActor in self.drop(session, ended: true) }
     }
 
     nonisolated func workoutSession(_ session: HKWorkoutSession, didFailWithError error: Error) {
-        Task { @MainActor in self.drop(session) }
+        Task { @MainActor in self.drop(session, ended: false) }
     }
 
     nonisolated func workoutSession(_ session: HKWorkoutSession, didDisconnectFromRemoteDeviceWithError error: Error?) {
-        Task { @MainActor in self.drop(session) }
+        Task { @MainActor in self.drop(session, ended: false) }
     }
 
     nonisolated func workoutSession(_ session: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]) {

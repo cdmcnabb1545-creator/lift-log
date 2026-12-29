@@ -2,11 +2,6 @@ import LiftLogCore
 import SwiftUI
 import UserNotifications
 
-struct RestTimer: Codable, Equatable, Sendable {
-    var start: Date
-    var end: Date
-}
-
 @MainActor @Observable
 final class AppModel {
     /// One model for the screens and for Live Activity buttons, which can start the app in the background.
@@ -90,13 +85,26 @@ final class AppModel {
     // MARK: Lifecycle
 
     func becameActive() {
+        if store?.isLocked == true { reload() }
         // Rest, recovery and suggestions depend on today's date.
         if indexedDay != Calendar.current.startOfDay(for: Date()) { rebuild() }
         if let rest, rest.end <= Date() { stopRest() }
         publish()
         // Reconnects a Watch that was being used for this workout.
-        if active != nil, watch.log?.samples.isEmpty == false { watch.openWatch() }
+        if active != nil { watch.reconnect() }
         Task { await health.load() }
+    }
+
+    /// Reads the saved files again after iOS refused them at launch.
+    private func reload() {
+        guard let loaded = store?.load() else { return }
+        problem = loaded.problem
+        guard store?.isLocked == false else { return }
+        data = loaded.data
+        active = loaded.active
+        watch.restore(loaded.heart)
+        rebuild()
+        if active != nil, let saved = loaded.rest, saved.end > Date() { setRest(saved) }
     }
 
     func flush() {
@@ -117,8 +125,16 @@ final class AppModel {
         suggestion = Suggester.suggest(split: data.settings.split, exercises: data.exercises, index: index)
     }
 
+    /// False, with a message, while the saved files cannot be read. A change made then would be lost.
+    private func canSave() -> Bool {
+        guard store?.isLocked == true else { return true }
+        problem = FileStore.lockedMessage
+        return false
+    }
+
     /// Every change to saved data goes through here.
     func change(_ edit: (inout AppData) -> Void) {
+        guard canSave() else { return }
         let before = data
         edit(&data)
         guard data != before else { return }
@@ -144,6 +160,7 @@ final class AppModel {
     }
 
     func start(name: String, routineId: String? = nil, exerciseIds: [String] = [], targetReps: [String: Int] = [:]) {
+        guard canSave() else { return }
         defer { showWorkout = true }
         guard active == nil else { return }
         summary = nil
@@ -292,6 +309,8 @@ final class AppModel {
 
     /// Brings the Lock Screen and the Watch up to date.
     private func publish() {
+        // An open workout may be waiting in a file that cannot be read yet, so nothing is ended.
+        guard store?.isLocked != true else { return }
         let state = liveState()
         live.sync(active, state: state)
         guard let w = active, let state else { return }
@@ -312,7 +331,7 @@ final class AppModel {
         var next = "All sets done", setId: String?
         if let (entry, i) = w.nextSet {
             let s = entry.sets[i]
-            next = "Set \(i + 1) of \(entry.sets.count)"
+            next = entry.place(of: i)
             if (s.reps ?? 0) > 0 {
                 next += "  ·  " + s.text(for: exercise(entry.exerciseId))
                 setId = s.id

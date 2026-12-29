@@ -425,4 +425,16 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
         #expect(Set((BodyMap.front + BodyMap.back).map(\.muscle)) == Set(Muscle.trainable))
         #expect(Set((BodyMap.front + BodyMap.back).map(\.id)).count == BodyMap.front.count + BodyMap.back.count)
     }
+
+    @Test func placesCountWarmupsApart() {
+        let e = Entry(exerciseId: "x", sets: [WorkoutSet(type: .warmup), WorkoutSet(type: .warmup), WorkoutSet(), WorkoutSet(type: .drop)])
+        #expect(e.sets.indices.map(e.place) == ["Warm-up 1 of 2", "Warm-up 2 of 2", "Set 1 of 2", "Set 2 of 2"])
+        #expect(e.place(of: 9) == "")
+    }
+
+    @Test func aRestThatRanOutStillTapsTheWrist() {
+        let now = Date(timeIntervalSince1970: 1000)
+        #expect(WatchSync.ranOut(now.addingTimeInterval(0.4), now: now) && WatchSync.ranOut(now.addingTimeInterval(-3), now: now))
+        #expect(!WatchSync.ranOut(now.addingTimeInterval(30), now: now) && !WatchSync.ranOut(nil, now: now))
+    }
 }

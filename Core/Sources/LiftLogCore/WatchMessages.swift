@@ -44,6 +44,13 @@ public enum WatchMessage: Codable, Hashable, Sendable {
 }
 
 public enum WatchSync {
+    /// Whether rest ended by running out, rather than by being skipped. The iPhone clears it at the same moment the Watch
+    /// is about to tap the wrist, so without this the message could arrive first and cancel the tap.
+    public static func ranOut(_ old: Date?, now: Date) -> Bool {
+        guard let old else { return false }
+        return old.timeIntervalSince(now) < 1.5
+    }
+
     /// How the iPhone answers a heartbeat from the Watch. Nil when the Watch is already up to date.
     /// This is what repairs a workout that was finished, discarded or changed while the two were out of reach.
     public static func reply(showing id: String?, version: Int, current: WatchState?, isSaved: (String) -> Bool) -> PhoneMessage? {
