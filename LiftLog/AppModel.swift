@@ -47,6 +47,7 @@ final class AppModel {
         }
         watch.onAction = { [weak self] in await self?.perform($0) }
         watch.onBeat = { [weak self] in self?.showBeat() }
+        watch.isReady = { [weak self] in self?.unlock() ?? false }
         watch.isSaved = { [weak self] id in self?.data.workouts.contains { $0.id == id } ?? false }
     }
 
@@ -85,7 +86,7 @@ final class AppModel {
     // MARK: Lifecycle
 
     func becameActive() {
-        if store?.isLocked == true { reload() }
+        if !unlock() { problem = FileStore.lockedMessage }
         // Rest, recovery and suggestions depend on today's date.
         if indexedDay != Calendar.current.startOfDay(for: Date()) { rebuild() }
         if let rest, rest.end <= Date() { stopRest() }
@@ -95,16 +96,19 @@ final class AppModel {
         Task { await health.load() }
     }
 
-    /// Reads the saved files again after iOS refused them at launch.
-    private func reload() {
-        guard let loaded = store?.load() else { return }
+    /// Reads the saved files again if iOS refused them at launch. The Watch and the Live Activity can start the app before
+    /// the first unlock, and then keep using it without it ever being opened. False while the files are still locked.
+    private func unlock() -> Bool {
+        guard let store, store.isLocked else { return true }
+        let loaded = store.load()
+        guard !store.isLocked else { return false }
         problem = loaded.problem
-        guard store?.isLocked == false else { return }
         data = loaded.data
         active = loaded.active
         watch.restore(loaded.heart)
         rebuild()
-        if active != nil, let saved = loaded.rest, saved.end > Date() { setRest(saved) }
+        if active != nil, let saved = loaded.rest, saved.end > Date() { setRest(saved) } else { publish() }
+        return true
     }
 
     func flush() {
@@ -143,6 +147,7 @@ final class AppModel {
     }
 
     func replaceAll(with new: AppData) {
+        guard canSave() else { return }
         var new = new
         let open = new.workouts.last { $0.finishedAt == nil }
         new.workouts.removeAll { $0.finishedAt == nil }
@@ -188,7 +193,7 @@ final class AppModel {
     }
 
     func editActive(_ edit: (inout Workout) -> Void) {
-        guard var w = active else { return }
+        guard canSave(), var w = active else { return }
         edit(&w)
         if w != active { setActive(w, saveNow: false) }
     }
@@ -220,7 +225,7 @@ final class AppModel {
     /// Checks a set off, carries its numbers to the next blank set and starts the rest timer. False when reps are missing.
     @discardableResult
     func toggle(_ setId: String) -> Bool {
-        guard var w = active, let set = w.toggleSet(setId) else { return false }
+        guard canSave(), var w = active, let set = w.toggleSet(setId) else { return false }
         setChanged(set, in: w)
         return true
     }
@@ -232,6 +237,7 @@ final class AppModel {
 
     /// Runs a Live Activity button, then waits until it is saved and shown, because iOS may suspend the app right after.
     func perform(_ action: WorkoutAction) async {
+        guard unlock() else { return }
         switch action {
         case .completeSet(let id):
             // A stale button can name a set that is already done. Leave that one alone.
@@ -245,7 +251,7 @@ final class AppModel {
     }
 
     func finishWorkout() {
-        guard let w = active else { return }
+        guard canSave(), let w = active else { return }
         let now = Date()
         stopRest()
         var done = w.finished(at: now)

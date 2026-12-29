@@ -33,11 +33,14 @@ public final class FileStore: @unchecked Sendable {
         public var problem: String?
     }
 
+    /// All or nothing: while either file is locked, neither is returned, so nobody can work on half of a log that will not be saved.
     public func load() -> Loaded {
         var out = Loaded()
-        isLocked = false
-        if let saved: AppData = read(dataURL, problem: &out.problem) { out.data = saved }
-        out.active = read(activeURL, problem: &out.problem)
+        let data = contents(of: dataURL), open = contents(of: activeURL)
+        isLocked = data.locked || open.locked
+        guard !isLocked else { out.problem = Self.lockedMessage; return out }
+        if let saved: AppData = decode(data.saved, from: dataURL, problem: &out.problem) { out.data = saved }
+        out.active = decode(open.saved, from: activeURL, problem: &out.problem)
         // Only a countdown, so an unreadable one is not worth a warning.
         out.rest = (try? Data(contentsOf: restURL)).flatMap { try? Backup.decoder().decode(RestTimer.self, from: $0) }
         // Extra detail for the open workout, which is safe without it.
@@ -46,15 +49,15 @@ public final class FileStore: @unchecked Sendable {
         return out
     }
 
+    private func contents(of url: URL) -> (saved: Data?, locked: Bool) {
+        guard FileManager.default.fileExists(atPath: url.path) else { return (nil, false) }
+        let saved = try? Data(contentsOf: url)
+        return (saved, saved == nil)
+    }
+
     /// A damaged file is moved aside, never overwritten.
-    private func read<T: Decodable>(_ url: URL, problem: inout String?) -> T? {
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        let saved: Data
-        do { saved = try Data(contentsOf: url) } catch {
-            isLocked = true
-            problem = Self.lockedMessage
-            return nil
-        }
+    private func decode<T: Decodable>(_ saved: Data?, from url: URL, problem: inout String?) -> T? {
+        guard let saved else { return nil }
         do {
             return try Backup.decoder().decode(T.self, from: saved)
         } catch {

@@ -16,6 +16,8 @@ final class WatchLink: NSObject {
     @ObservationIgnored var onAction: ((WorkoutAction) async -> Void)?
     @ObservationIgnored var onBeat: (() -> Void)?
     @ObservationIgnored var isSaved: ((String) -> Bool)?
+    /// Opens the saved files if they were locked at launch. False while they still are.
+    @ObservationIgnored var isReady: (() -> Bool)?
 
     @ObservationIgnored private(set) var log: HeartLog?
     @ObservationIgnored private let health = HKHealthStore()
@@ -28,6 +30,8 @@ final class WatchLink: NSObject {
     @ObservationIgnored private var lastAsked = Date.distantPast
     /// The person stopped heart rate on the Watch, so it is not started again unless they ask.
     @ObservationIgnored private var stoppedOnWatch = false
+    /// Heartbeats that came in before the saved files could be read. The Watch does not send them twice.
+    @ObservationIgnored private var early: [HeartSample] = []
     /// A new workout began while the Watch was still closing the last one.
     @ObservationIgnored private var reopen = false
 
@@ -135,14 +139,17 @@ final class WatchLink: NSObject {
 
     func receive(_ message: WatchMessage) async {
         // Until the saved files are readable, an open workout looks like none, and the Watch would be told to stop.
-        guard store?.isLocked != true else { return }
+        guard isReady?() ?? true else {
+            if case .beats(let samples, _, _, _) = message { early = Array((early + samples).suffix(4000)) }
+            return
+        }
         switch message {
         case .completeSet(let id, let weight, let reps): await onAction?(.logSet(id, weight: weight, reps: reps))
         case .skipRest: await onAction?(.skipRest)
         case .beats(let samples, let total, let id, let version):
             if enabled, WatchSync.accepts(showing: id, current: state) {
                 if id != nil { reopen = false } // The Watch moved on to this workout by itself.
-                log?.add(samples, calories: total)
+                log?.add(early + samples, calories: total)
                 calories = log?.calories ?? 0
                 if let last = log?.samples.last, last.date.timeIntervalSinceNow > -30 {
                     bpm = last.bpm
@@ -151,6 +158,7 @@ final class WatchLink: NSObject {
                 }
                 if Date().timeIntervalSince(lastSave) > 15 { saveLog() }
             }
+            early = [] // Never carried over to a later workout.
             if let reply = WatchSync.reply(showing: id, version: version, current: state, isSaved: { isSaved?($0) ?? false }) { send(reply) }
         }
     }

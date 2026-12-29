@@ -29,12 +29,27 @@ struct FileStoreTests {
         // A folder in its place exists but cannot be read, like a file iOS keeps locked until the first unlock.
         try files.moveItem(at: log, to: kept)
         try files.createDirectory(at: log, withIntermediateDirectories: true)
-        #expect(store.load().problem == FileStore.lockedMessage && store.isLocked)
+        let locked = store.load()
+        #expect(locked.problem == FileStore.lockedMessage && store.isLocked)
+        // The open workout is readable, but sets added to it could not be saved, so it is held back too.
+        #expect(locked.active == nil && locked.data.workouts.isEmpty)
         store.save(AppData()); store.save(active: nil); store.waitUntilSaved()
         try files.removeItem(at: log)
         try files.moveItem(at: kept, to: log)
         let loaded = store.load()
         #expect(loaded.data.workouts.count == count && loaded.active?.name == "Open" && loaded.problem == nil && !store.isLocked)
+    }
+
+    @Test func aLockedOpenWorkoutHoldsBackTheRest() throws {
+        let store = filled(), open = folder.appendingPathComponent("active-workout.json"), files = FileManager.default
+        try files.removeItem(at: open)
+        try files.createDirectory(at: open, withIntermediateDirectories: true)
+        try Data("{broken".utf8).write(to: log)
+        #expect(store.load().data.workouts.isEmpty && store.isLocked)
+        // The damaged log is dealt with once everything can be read, so its warning is not lost.
+        #expect(files.fileExists(atPath: log.path))
+        try files.removeItem(at: open)
+        #expect(store.load().problem?.contains("unreadable-") == true && !store.isLocked)
     }
 
     @Test func aDamagedFileIsKeptAside() throws {
