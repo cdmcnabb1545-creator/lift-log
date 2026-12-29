@@ -48,6 +48,7 @@ struct BodyView: View {
                         Picker("Activity", selection: Binding(get: { settings.activity }, set: { new in model.change { $0.settings.activity = new } })) {
                             ForEach(ActivityLevel.allCases) { Text($0.title).tag($0) }
                         }
+                        .fixedSize()
                     }
                     if let last = entries.last {
                         let bmi = settings.heightInches.flatMap { BodyMath.bmi(pounds: last.weight, inches: $0) }

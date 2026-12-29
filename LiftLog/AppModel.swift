@@ -132,6 +132,7 @@ final class AppModel {
         summary = nil
         setActive(Planner.workout(name: name, routineId: routineId, exerciseIds: exerciseIds.filter { exerciseById[$0] != nil },
                                   targetReps: targetReps, index: index, increment: data.settings.increment))
+        guard store != nil else { return } // Sample data has no store, and its screenshots should not show the prompt.
         Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
     }
 

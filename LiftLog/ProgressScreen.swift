@@ -46,13 +46,15 @@ struct ProgressScreen: View {
 
     private var dailyWeight: some View {
         let days = model.index.dailyVolume(days: span == .week ? 7 : 30)
+        // Weekly labels over a month, leaving out one too close to the edge to fit.
+        let labels: [Date] = span == .week ? days.map(\.start) : stride(from: 0, to: days.count - 3, by: 7).map { days[$0].start }
         return Card("Total weight per day") {
             Chart(days) { d in
                 BarMark(x: .value("Day", d.start, unit: .day), y: .value("Pounds", d.volume))
                     .foregroundStyle(Theme.accent).cornerRadius(3)
             }
             .chartXAxis {
-                AxisMarks(values: .stride(by: .day, count: span == .week ? 1 : 7)) { _ in
+                AxisMarks(values: labels) { _ in
                     AxisValueLabel(format: dayFormat)
                 }
             }
