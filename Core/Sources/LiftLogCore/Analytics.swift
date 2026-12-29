@@ -68,6 +68,8 @@ public struct TrainingIndex: Sendable {
     public let cardio: Set<String>
     private let best: [String: Double]
     private let statById: [String: Int]
+    /// Workouts in each week, by the week's first day.
+    private let weekCounts: [Date: Int]
 
     public static func mondayCalendar(_ base: Calendar = .current) -> Calendar {
         var c = Calendar(identifier: .gregorian)
@@ -83,6 +85,7 @@ public struct TrainingIndex: Sendable {
         let byId = Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var stats: [WorkoutStat] = [], sessions: [String: [ExerciseSession]] = [:]
         var best: [String: Double] = [:], days: [Date: Double] = [:], last: [Muscle: Date] = [:], helped: [Muscle: Date] = [:]
+        var weeks: [Date: Int] = [:]
 
         for w in workouts.filter({ $0.finishedAt != nil }).sorted(by: { $0.startedAt < $1.startedAt }) {
             // Merge repeats of one exercise so it counts as one session.
@@ -114,9 +117,11 @@ public struct TrainingIndex: Sendable {
             }
             let day = calendar.startOfDay(for: w.startedAt)
             days[day, default: 0] += volume
+            weeks[calendar.dateInterval(of: .weekOfYear, for: w.startedAt)!.start, default: 0] += 1
             stats.append(WorkoutStat(id: w.id, name: w.name, date: w.startedAt, day: day, volume: volume, sets: count,
                                      exercises: order.count, minutes: w.minutes, records: records, muscleSets: muscles))
         }
+        weekCounts = weeks
         self.best = best; cardio = Set(exercises.filter(\.isCardio).map(\.id))
         self.stats = stats; self.sessions = sessions; volumeByDay = days; lastPrimary = last; lastSecondary = helped
         statById = Dictionary(stats.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -131,6 +136,8 @@ public struct TrainingIndex: Sendable {
     }
 
     public func repMaxes(_ id: String) -> [(reps: Int, weight: Double)] {
+        // Cardio keeps minutes and miles in the same two fields.
+        guard !cardio.contains(id) else { return [] }
         var out: [Int: Double] = [:]
         for s in (sessions[id] ?? []).flatMap(\.sets) {
             if let r = s.reps, (1...12).contains(r), let w = s.weight, w > 0 { out[r] = max(out[r] ?? 0, w) }
@@ -195,12 +202,10 @@ public struct TrainingIndex: Sendable {
 
     /// Weeks in a row that met the goal. A week still in progress never breaks the streak.
     public func weekStreak(goal: Int, now: Date = Date()) -> Int {
-        var counts: [Date: Int] = [:]
-        for w in stats { counts[calendar.dateInterval(of: .weekOfYear, for: w.date)!.start, default: 0] += 1 }
         var week = calendar.dateInterval(of: .weekOfYear, for: now)!.start, streak = 0
         let back = { (d: Date) in calendar.date(byAdding: .weekOfYear, value: -1, to: d)! }
-        if (counts[week] ?? 0) < goal { week = back(week) }
-        while (counts[week] ?? 0) >= max(goal, 1) { streak += 1; week = back(week) }
+        if (weekCounts[week] ?? 0) < goal { week = back(week) }
+        while (weekCounts[week] ?? 0) >= max(goal, 1) { streak += 1; week = back(week) }
         return streak
     }
 

@@ -23,6 +23,19 @@ struct FileStoreTests {
         #expect(store.load().active == nil && store.load().heart == nil)
     }
 
+    @Test func saysWhenTheLogDidNotReachTheDisk() throws {
+        let store = filled()
+        var data = store.load().data
+        data.workouts.removeFirst()
+        #expect(store.saveNow(data) && store.load().data == data)
+        var late = HeartLog(workoutId: "done")
+        late.add([HeartSample(date: Date(timeIntervalSince1970: 5), bpm: 120)])
+        store.save(lateHeart: late); store.waitUntilSaved()
+        #expect(store.load().lateHeart == late)
+        try FileManager.default.removeItem(at: folder)
+        #expect(!store.saveNow(data))
+    }
+
     @Test func aFileThatCannotBeReadYetIsNeverReplaced() throws {
         let store = filled(), kept = folder.appendingPathComponent("kept"), files = FileManager.default
         let count = store.load().data.workouts.count

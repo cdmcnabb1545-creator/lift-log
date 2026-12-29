@@ -36,7 +36,7 @@ private struct GroupChips: View {
     }
 
     private func chip(_ title: String, _ g: MuscleGroup?) -> some View {
-        Button(title) { withAnimation(.snappy) { group = g } }
+        Button(title) { withAnimation(Theme.motion(.snappy)) { group = g } }
             .font(.subheadline.weight(.semibold))
             .padding(.horizontal, 14).frame(minHeight: 44)
             .foregroundStyle(group == g ? Theme.onAccent : Color.primary)
@@ -64,7 +64,7 @@ struct ExerciseLibraryView: View {
     @State private var creating = false
 
     var body: some View {
-        let groups = filter.apply(model.data.exercises)
+        let groups = filter.apply(model.data.library)
         NavigationStack {
             List {
                 GroupChips(group: $filter.group)
@@ -76,10 +76,7 @@ struct ExerciseLibraryView: View {
                         }
                         .onDelete { rows in
                             let ids = Set(rows.map { list[$0].id })
-                            model.change { d in
-                                d.exercises.removeAll { ids.contains($0.id) && !$0.builtin }
-                                for i in d.routines.indices { d.routines[i].exerciseIds.removeAll(where: ids.contains) }
-                            }
+                            model.change { $0.deleteExercises(ids, open: model.active) }
                         }
                         .listRowBackground(Theme.card)
                     }
@@ -106,7 +103,7 @@ struct ExercisePicker: View {
     @State private var creating = false
 
     var body: some View {
-        let groups = filter.apply(model.data.exercises.filter { !hidden.contains($0.id) })
+        let groups = filter.apply(model.data.library.filter { !hidden.contains($0.id) })
         NavigationStack {
             List {
                 GroupChips(group: $filter.group)

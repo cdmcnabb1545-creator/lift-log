@@ -15,6 +15,11 @@ enum Theme {
     static let good = dynamic(0x34C77B, 0x1C8F52)
     static let bad = dynamic(0xFF5A52, 0xD0312A)
 
+    /// Nil, so changes happen at once, when the person has turned on Reduce Motion.
+    @MainActor static func motion(_ animation: Animation = .default) -> Animation? {
+        UIAccessibility.isReduceMotionEnabled ? nil : animation
+    }
+
     static func recovery(_ r: Recovery) -> Color {
         switch r {
         case .recovering: dynamic(0xFF4D3D, 0xE5402F)
@@ -89,7 +94,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .foregroundStyle(Theme.onAccent)
             .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.snappy(duration: 0.15), value: configuration.isPressed)
+            .animation(Theme.motion(.snappy(duration: 0.15)), value: configuration.isPressed)
     }
 }
 

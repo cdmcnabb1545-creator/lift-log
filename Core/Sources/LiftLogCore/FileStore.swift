@@ -13,6 +13,8 @@ public final class FileStore: @unchecked Sendable {
     private var dataURL: URL { folder.appendingPathComponent("liftlog.json") }
     private var restURL: URL { folder.appendingPathComponent("rest.json") }
     private var heartURL: URL { folder.appendingPathComponent("heart.json") }
+    /// Heartbeats of the last finished workout, kept until the Watch has sent the rest.
+    private var lateHeartURL: URL { folder.appendingPathComponent("heart-finished.json") }
     private var activeURL: URL { folder.appendingPathComponent("active-workout.json") }
     /// True when iOS would not hand over a saved file, such as before the first unlock after a restart.
     /// Nothing is written while it is true, so the real log cannot be replaced by an empty one.
@@ -30,6 +32,7 @@ public final class FileStore: @unchecked Sendable {
         public var active: Workout?
         public var rest: RestTimer?
         public var heart: HeartLog?
+        public var lateHeart: HeartLog?
         public var problem: String?
     }
 
@@ -46,6 +49,7 @@ public final class FileStore: @unchecked Sendable {
         // Extra detail for the open workout, which is safe without it.
         if let id = out.active?.id, let saved = try? Data(contentsOf: heartURL),
            let log = try? Backup.decoder().decode(HeartLog.self, from: saved), log.workoutId == id { out.heart = log }
+        out.lateHeart = (try? Data(contentsOf: lateHeartURL)).flatMap { try? Backup.decoder().decode(HeartLog.self, from: $0) }
         return out
     }
 
@@ -70,9 +74,18 @@ public final class FileStore: @unchecked Sendable {
 
     public func save(_ data: AppData) { write(data, to: dataURL) }
 
+    /// Waits for the disk and says whether the log is safely there. Anything already waiting is written first.
+    public func saveNow(_ data: AppData) -> Bool {
+        guard !isLocked else { return false }
+        return queue.sync {
+            do { try Backup.encoder().encode(data).write(to: dataURL, options: .atomic); return true } catch { return false }
+        }
+    }
+
     public func save(active: Workout?) { write(active, orRemove: activeURL) }
     public func save(rest: RestTimer?) { write(rest, orRemove: restURL) }
     public func save(heart: HeartLog?) { write(heart, orRemove: heartURL) }
+    public func save(lateHeart: HeartLog?) { write(lateHeart, orRemove: lateHeartURL) }
 
     private func write<T: Encodable & Sendable>(_ value: T?, orRemove url: URL) {
         guard !isLocked else { return }

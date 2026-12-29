@@ -30,6 +30,8 @@ final class WatchTracker: NSObject {
     @ObservationIgnored private var saveOnEnd = true
     /// Saving the last session. A new one waits for it.
     @ObservationIgnored private var ending = false
+    /// Told to finish, and sending the last heartbeats first.
+    @ObservationIgnored private var finishing = false
     @ObservationIgnored private var restTask: Task<Void, Never>?
     @ObservationIgnored private var quiet: Task<Void, Never>?
     @ObservationIgnored private var lastMirror = Date.distantPast
@@ -67,6 +69,7 @@ final class WatchTracker: NSObject {
             let builder = session.associatedWorkoutBuilder()
             builder.dataSource = HKLiveWorkoutDataSource(healthStore: health, workoutConfiguration: configuration)
             adopt(session, builder)
+            lastWorkoutId = nil // From an earlier session that never got to close.
             let now = Date()
             session.startActivity(with: now)
             try await builder.beginCollection(at: now)
@@ -104,6 +107,20 @@ final class WatchTracker: NSObject {
         session.stopActivity(with: Date())
     }
 
+    /// Ends a workout the iPhone has finished. Heartbeats kept while it was out of reach go first, because ending clears them.
+    /// If it is lost again on the way, this waits: the next heartbeat that gets through brings the same answer.
+    private func finish(save: Bool) async {
+        guard !finishing else { return }
+        finishing = true
+        while save, !outbox.isEmpty {
+            while sending { try? await Task.sleep(for: .milliseconds(50)) }
+            let left = outbox.count
+            await sendBeats()
+            if !outbox.isEmpty, outbox.count >= left { finishing = false; return }
+        }
+        end(save: save)
+    }
+
     /// The old session can report that it ended after a new one has begun, so it says which one it was.
     private func stopped(_ old: HKWorkoutSession, at date: Date) async {
         guard let session, session === old, let builder, !ending else { return }
@@ -122,7 +139,7 @@ final class WatchTracker: NSObject {
     private func reset() {
         session = nil; builder = nil; running = false
         state = nil; bpm = nil; calories = 0; outbox = []; pendingSet = nil; draft = nil; editing = false
-        lastWorkoutId = nil
+        lastWorkoutId = nil; finishing = false
         restTask?.cancel(); quiet?.cancel()
     }
 
@@ -199,8 +216,13 @@ final class WatchTracker: NSObject {
         switch message {
         case .finish(let id, let save):
             // A late message about an earlier workout must not end this one.
-            if state == nil || state?.workoutId == id { end(save: save) }
+            if state == nil || state?.workoutId == id { Task { await finish(save: save) } }
         case .state(let new):
+            // This session belongs to another workout. The iPhone answers the heartbeat by closing it, then opens a new one.
+            if let mine = state?.workoutId ?? lastWorkoutId, mine != new.workoutId {
+                Task { await sendBeats() }
+                return
+            }
             guard new.replaces(state) else { return }
             if let old = state, new.doneSets > old.doneSets { WKInterfaceDevice.current().play(.success) }
             if new.next?.set.id != pendingSet || new.doneSets != state?.doneSets { pendingSet = nil }

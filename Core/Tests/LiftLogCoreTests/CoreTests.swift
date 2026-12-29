@@ -207,6 +207,46 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
         d.settings.split = .upperLower; d.settings.heightInches = 70
         #expect(try Backup.restore(Backup.export(d)) == d)
     }
+    @Test func openWorkoutsSurviveABackup() throws {
+        func open(_ id: String, _ day: Double, done: Bool = true) -> Workout {
+            var s = WorkoutSet(weight: 100, reps: 5); s.done = done
+            return Workout(id: id, name: id, startedAt: Date(timeIntervalSince1970: day * 86_400), entries: [Entry(exerciseId: "mine", sets: [s])])
+        }
+        var old = AppData()
+        old.exercises.append(Exercise(id: "mine", name: "Sled", muscle: .cardio))
+        let saved = try Backup.restore(Backup.export(old, open: open("a", 3)))
+        #expect(saved.workouts.map(\.id) == ["a"] && saved.workouts[0].finishedAt == nil)
+
+        var d = saved
+        d.workouts += [open("b", 2), open("empty", 1, done: false)]
+        // Nothing open here: the newest is opened, and an older one with sets goes to history.
+        var new = d
+        #expect(new.takeOpenWorkout(replacing: old, current: nil)?.id == "a")
+        #expect(new.workouts.map(\.id) == ["b"] && new.workouts[0].finishedAt != nil)
+        // One is open here: it stays, and so do the logged ones from the backup.
+        new = d
+        new.exercises.removeAll { $0.id == "mine" }
+        #expect(new.takeOpenWorkout(replacing: old, current: open("c", 4)) == nil)
+        #expect(Set(new.workouts.map(\.id)) == ["a", "b"] && new.workouts.allSatisfy { $0.finishedAt != nil })
+        #expect(new.exercises.contains { $0.id == "mine" })
+        // The same workout is not added a second time.
+        new = d
+        #expect(new.takeOpenWorkout(replacing: old, current: open("a", 3)) == nil && new.workouts.map(\.id) == ["b"])
+    }
+    @Test func deletingAnExerciseKeepsOldNumbers() throws {
+        var d = AppData()
+        d.exercises += [Exercise(id: "sled", name: "Sled", muscle: .cardio), Exercise(id: "spare", name: "Spare", muscle: .chest),
+                        Exercise(id: "now", name: "Now", muscle: .chest)]
+        var s = WorkoutSet(weight: 4, reps: 10); s.done = true
+        let start = Date(timeIntervalSince1970: 0)
+        d.workouts = [Workout(name: "Run", startedAt: start, finishedAt: start.addingTimeInterval(900), entries: [Entry(exerciseId: "sled", sets: [s])])]
+        d.routines = [Routine(name: "R", exerciseIds: ["sled", "bench"])]
+        d.deleteExercises(["sled", "spare", "now", "bench"], open: Workout(name: "Open", entries: [Entry(exerciseId: "now", sets: [s])]))
+        d = try Backup.restore(Backup.export(d))
+        #expect(d.library == Seeds.exercises && Set(d.exercises.filter(\.deleted).map(\.id)) == ["sled", "now"])
+        let i = TrainingIndex(workouts: d.workouts, exercises: d.exercises)
+        #expect(i.stats[0].volume == 0 && i.bestE1rm("sled") == 0 && i.repMaxes("sled").isEmpty)
+    }
     @Test func rejectsOtherFiles() {
         #expect(throws: (any Error).self) { try Backup.restore(Data("{}".utf8)) }
         #expect(throws: (any Error).self) { try Backup.restore(Data("hi".utf8)) }

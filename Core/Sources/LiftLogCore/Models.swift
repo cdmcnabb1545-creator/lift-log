@@ -70,6 +70,8 @@ public struct Exercise: Codable, Identifiable, Hashable, Sendable {
     public var secondary: [Muscle]
     public var equipment: Equipment
     public var builtin: Bool
+    /// Hidden from the library, but kept because saved workouts still need its name and muscle.
+    public var deleted = false
 
     public init(id: String = UUID().uuidString, name: String, muscle: Muscle, secondary: [Muscle] = [],
                 equipment: Equipment = .none, builtin: Bool = false) {
@@ -77,7 +79,7 @@ public struct Exercise: Codable, Identifiable, Hashable, Sendable {
         self.equipment = equipment; self.builtin = builtin
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, muscle, secondary, equipment, builtin }
+    enum CodingKeys: String, CodingKey { case id, name, muscle, secondary, equipment, builtin, deleted }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -86,6 +88,7 @@ public struct Exercise: Codable, Identifiable, Hashable, Sendable {
         secondary = ((try? c.decode([String].self, forKey: .secondary)) ?? []).map(Muscle.init(saved:)).filter { $0 != .other }
         equipment = Equipment(rawValue: (try? c.decode(String.self, forKey: .equipment)) ?? "") ?? .none
         builtin = (try? c.decode(Bool.self, forKey: .builtin)) ?? false
+        deleted = (try? c.decode(Bool.self, forKey: .deleted)) ?? false
     }
 
     public var isCardio: Bool { muscle == .cardio }

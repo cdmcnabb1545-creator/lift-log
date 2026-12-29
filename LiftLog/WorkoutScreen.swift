@@ -40,7 +40,7 @@ struct ActiveWorkoutView: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .onChange(of: workout.entries.count) { old, new in
-                    if new > old, let id = workout.entries.last?.id { withAnimation { proxy.scrollTo(id, anchor: .top) } }
+                    if new > old, let id = workout.entries.last?.id { withAnimation(Theme.motion()) { proxy.scrollTo(id, anchor: .top) } }
                 }
             }
             .navigationTitle(workout.name)
@@ -62,7 +62,7 @@ struct ActiveWorkoutView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) { if focus == nil, let rest = model.rest { RestBar(rest: rest) } }
-            .animation(.snappy, value: model.rest == nil)
+            .animation(Theme.motion(.snappy), value: model.rest == nil)
             .sheet(isPresented: $picking) { ExercisePicker { model.addExercise($0) } }
             .confirmationDialog("Discard this workout?", isPresented: $confirmDiscard, titleVisibility: .visible) {
                 Button("Discard", role: .destructive) { model.discardWorkout() }
@@ -77,7 +77,7 @@ struct ActiveWorkoutView: View {
     private func finish() {
         if workout.doneSets == 0 { confirmEmpty = true; return }
         focus = nil
-        withAnimation { model.finishWorkout() }
+        withAnimation(Theme.motion()) { model.finishWorkout() }
     }
 
     private var header: some View {
@@ -96,7 +96,7 @@ struct ActiveWorkoutView: View {
                 Stat("\(workout.entries.count)", workout.entries.count == 1 ? "exercise" : "exercises")
             }
             ProgressView(value: Double(workout.doneSets), total: Double(max(workout.totalSets, 1)))
-                .animation(.snappy, value: workout.doneSets)
+                .animation(Theme.motion(.snappy), value: workout.doneSets)
         }
     }
 }
@@ -172,7 +172,7 @@ private struct EntryCard: View {
 
     private func addWarmups() {
         let new = warmups
-        withAnimation(.snappy) {
+        withAnimation(Theme.motion(.snappy)) {
             // Warm-ups already done stay as they are.
             model.updateEntry(entry.id) { e in
                 let kept = e.sets.filter { $0.type == .warmup && $0.done }
@@ -184,15 +184,15 @@ private struct EntryCard: View {
 
     private func addSet() {
         let last = entry.sets.last
-        withAnimation(.snappy) { model.updateEntry(entry.id) { $0.sets.append(WorkoutSet(weight: last?.weight, reps: last?.reps)) } }
+        withAnimation(Theme.motion(.snappy)) { model.updateEntry(entry.id) { $0.sets.append(WorkoutSet(weight: last?.weight, reps: last?.reps)) } }
     }
 
     private func menu(_ ex: Exercise) -> some View {
         Menu {
-            Button("Move up", systemImage: "arrow.up") { withAnimation { model.moveEntry(entry.id, by: -1) } }
-            Button("Move down", systemImage: "arrow.down") { withAnimation { model.moveEntry(entry.id, by: 1) } }
+            Button("Move up", systemImage: "arrow.up") { withAnimation(Theme.motion()) { model.moveEntry(entry.id, by: -1) } }
+            Button("Move down", systemImage: "arrow.down") { withAnimation(Theme.motion()) { model.moveEntry(entry.id, by: 1) } }
             Button("Remove \(ex.name)", systemImage: "trash", role: .destructive) {
-                withAnimation { model.editActive { $0.entries.removeAll { $0.id == entry.id } } }
+                withAnimation(Theme.motion()) { model.editActive { $0.entries.removeAll { $0.id == entry.id } } }
             }
         } label: {
             Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle())
@@ -217,7 +217,7 @@ private struct SetRow: View {
                     Text("Drop set").tag(SetType.drop); Text("To failure").tag(SetType.failure)
                 }
                 Button("Delete set", systemImage: "trash", role: .destructive) {
-                    withAnimation(.snappy) { model.updateEntry(entryId) { $0.sets.removeAll { $0.id == set.id } } }
+                    withAnimation(Theme.motion(.snappy)) { model.updateEntry(entryId) { $0.sets.removeAll { $0.id == set.id } } }
                 }
             } label: {
                 Text(set.type.badge ?? "\(number)").font(.subheadline.weight(.bold))
@@ -245,7 +245,7 @@ private struct SetRow: View {
             .sensoryFeedback(.success, trigger: set.done) { _, now in now }
         }
         .background(set.done ? Theme.good.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .animation(.snappy(duration: 0.2), value: set.done)
+        .animation(Theme.motion(.snappy(duration: 0.2)), value: set.done)
     }
 
     private func edit(_ change: (inout WorkoutSet) -> Void) { model.updateSet(entryId, set.id, change) }

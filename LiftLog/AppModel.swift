@@ -30,15 +30,15 @@ final class AppModel {
     @ObservationIgnored private var indexedDay: Date
     @ObservationIgnored private var lastBeatShown = Date.distantPast
 
-    init(data: AppData, active: Workout? = nil, store: FileStore? = nil, heart: HeartLog? = nil) {
+    init(data: AppData, active: Workout? = nil, store: FileStore? = nil, heart: HeartLog? = nil, lateHeart: HeartLog? = nil) {
         self.data = data
         self.active = active
         self.store = store
-        watch = WatchLink(store: store, log: heart)
+        watch = WatchLink(store: store, log: heart, finished: lateHeart)
         health = HealthModel(demo: store == nil)
         let index = TrainingIndex(workouts: data.workouts, exercises: data.exercises)
         self.index = index
-        suggestion = Suggester.suggest(split: data.settings.split, exercises: data.exercises, index: index)
+        suggestion = Suggester.suggest(split: data.settings.split, exercises: data.library, index: index)
         exerciseById = Dictionary(data.exercises.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         cardioIds = Set(data.exercises.filter(\.isCardio).map(\.id))
         indexedDay = Calendar.current.startOfDay(for: Date())
@@ -47,6 +47,7 @@ final class AppModel {
         }
         watch.onAction = { [weak self] in await self?.perform($0) }
         watch.onBeat = { [weak self] in self?.showBeat() }
+        watch.onLateBeats = { [weak self] in self?.addLateBeats($0) }
         watch.isReady = { [weak self] in self?.unlock() ?? false }
         watch.isSaved = { [weak self] id in self?.data.workouts.contains { $0.id == id } ?? false }
     }
@@ -57,7 +58,7 @@ final class AppModel {
         let args = ProcessInfo.processInfo.arguments
         guard args.contains("-demo") else {
             let store = FileStore(), loaded = store.load()
-            let model = AppModel(data: loaded.data, active: loaded.active, store: store, heart: loaded.heart)
+            let model = AppModel(data: loaded.data, active: loaded.active, store: store, heart: loaded.heart, lateHeart: loaded.lateHeart)
             model.problem = loaded.problem
             // Closing the app does not cancel a rest that is still running.
             if model.active != nil, let rest = loaded.rest, rest.end > Date() { model.setRest(rest) } else { model.publish() }
@@ -105,7 +106,7 @@ final class AppModel {
         problem = loaded.problem
         data = loaded.data
         active = loaded.active
-        watch.restore(loaded.heart)
+        watch.restore(loaded.heart, finished: loaded.lateHeart)
         rebuild()
         if active != nil, let saved = loaded.rest, saved.end > Date() { setRest(saved) } else { publish() }
         return true
@@ -126,7 +127,7 @@ final class AppModel {
         exerciseById = Dictionary(data.exercises.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         cardioIds = Set(data.exercises.filter(\.isCardio).map(\.id))
         indexedDay = Calendar.current.startOfDay(for: Date())
-        suggestion = Suggester.suggest(split: data.settings.split, exercises: data.exercises, index: index)
+        suggestion = Suggester.suggest(split: data.settings.split, exercises: data.library, index: index)
     }
 
     /// False, with a message, while the saved files cannot be read. A change made then would be lost.
@@ -149,10 +150,11 @@ final class AppModel {
     func replaceAll(with new: AppData) {
         guard canSave() else { return }
         var new = new
-        let open = new.workouts.last { $0.finishedAt == nil }
-        new.workouts.removeAll { $0.finishedAt == nil }
+        let open = new.takeOpenWorkout(replacing: data, current: active)
+        // The open workout goes first, so a crash in between cannot lose it.
+        if let open { setActive(open) }
         change { $0 = new }
-        if active == nil, let open { setActive(open) }
+        publish() // Exercise names may have changed.
     }
 
     // MARK: Workout
@@ -256,11 +258,32 @@ final class AppModel {
         stopRest()
         var done = w.finished(at: now)
         done.heart = watch.log?.summary(start: w.startedAt, end: now, maxRate: maxHeartRate)
-        // Saved to history before the open workout is cleared, so a crash in between cannot lose it.
-        change { $0.workouts.append(done) }
+        // The open workout is only cleared once history is on the disk, so a full disk or a crash cannot lose it.
+        var new = data
+        new.workouts.append(done)
+        guard store?.saveNow(new) ?? true else {
+            problem = "This workout could not be saved, so it is still open. Free up some space on your iPhone, then finish it again."
+            return
+        }
+        data = new
+        rebuild()
         summary = index.stat(done.id)
         watch.finish(save: true)
         setActive(nil)
+    }
+
+    /// The Watch was out of reach when this workout was finished and has now sent the rest of its heart rate.
+    private func addLateBeats(_ log: HeartLog) {
+        guard let i = data.workouts.firstIndex(where: { $0.id == log.workoutId }), let end = data.workouts[i].finishedAt,
+              let heart = log.summary(start: data.workouts[i].startedAt, end: end, maxRate: maxHeartRate) else { return }
+        change { $0.workouts[i].heart = heart }
+    }
+
+    /// Turns off Apple Watch and Health. The workout itself stays open.
+    func disconnectHealth() {
+        health.disconnect()
+        watch.turnOff()
+        publish()
     }
 
     /// Replaces a saved workout with its edited copy, or adds one logged after the fact.

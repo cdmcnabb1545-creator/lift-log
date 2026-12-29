@@ -15,11 +15,15 @@ final class WatchLink: NSObject {
     /// Set by AppModel.
     @ObservationIgnored var onAction: ((WorkoutAction) async -> Void)?
     @ObservationIgnored var onBeat: (() -> Void)?
+    /// More heart rate for the workout that was just finished.
+    @ObservationIgnored var onLateBeats: ((HeartLog) -> Void)?
     @ObservationIgnored var isSaved: ((String) -> Bool)?
     /// Opens the saved files if they were locked at launch. False while they still are.
     @ObservationIgnored var isReady: (() -> Bool)?
 
     @ObservationIgnored private(set) var log: HeartLog?
+    /// The last finished workout's beats, until the Watch has sent everything it kept while out of reach.
+    @ObservationIgnored private var finished: HeartLog?
     @ObservationIgnored private let health = HKHealthStore()
     @ObservationIgnored private let store: FileStore?
     @ObservationIgnored private var session: HKWorkoutSession?
@@ -36,14 +40,16 @@ final class WatchLink: NSObject {
     @ObservationIgnored private var reopen = false
 
     /// Used when the saved files could only be read after launch.
-    func restore(_ saved: HeartLog?) {
+    func restore(_ saved: HeartLog?, finished: HeartLog?) {
         log = saved
+        self.finished = finished
         calories = saved?.calories ?? 0
     }
 
-    init(store: FileStore?, log: HeartLog? = nil) {
+    init(store: FileStore?, log: HeartLog? = nil, finished: HeartLog? = nil) {
         self.store = store
         self.log = log
+        self.finished = finished
         calories = log?.calories ?? 0
         super.init()
         guard store != nil, HKHealthStore.isHealthDataAvailable() else { return }
@@ -101,9 +107,22 @@ final class WatchLink: NSObject {
 
     /// Ends tracking. If the Watch is out of reach, it is told the next time it sends a heartbeat.
     func finish(save: Bool) {
-        if let id = state?.workoutId { send(.finish(workoutId: id, save: save)) }
+        if let id = state?.workoutId { send(.finish(workoutId: id, save: save && enabled)) }
+        if save, enabled, session != nil || log?.samples.isEmpty == false { keep(log) }
         state = nil; log = nil; bpm = nil; calories = 0; waiting = false
         store?.save(heart: nil)
+    }
+
+    /// Stops reading heart rate and leaves the workout open. If the Watch is out of reach, its next heartbeat gets the same answer.
+    func turnOff() {
+        if let id = state?.workoutId { send(.finish(workoutId: id, save: false)) }
+        bpm = nil; waiting = false; reopen = false; stoppedOnWatch = true
+        keep(nil)
+    }
+
+    private func keep(_ log: HeartLog?) {
+        finished = log
+        store?.save(lateHeart: log)
     }
 
     func saveLog() {
@@ -124,6 +143,13 @@ final class WatchLink: NSObject {
     private func drop(_ old: HKWorkoutSession, ended: Bool) {
         guard session === old else { return }
         session = nil; connected = false; bpm = nil
+        if ended, let id = finished?.workoutId {
+            // The Watch sends all it has before it ends, and the last of it may still be on its way in.
+            Task {
+                try? await Task.sleep(for: .seconds(10))
+                if finished?.workoutId == id { keep(nil) }
+            }
+        }
         if reopen { openWatch(newWorkout: true) } else if ended, state != nil { stoppedOnWatch = true }
     }
 
@@ -147,7 +173,15 @@ final class WatchLink: NSObject {
         case .completeSet(let id, let weight, let reps): await onAction?(.logSet(id, weight: weight, reps: reps))
         case .skipRest: await onAction?(.skipRest)
         case .beats(let samples, let total, let id, let version):
-            if enabled, WatchSync.accepts(showing: id, current: state) {
+            guard enabled else {
+                early = []
+                send(.finish(workoutId: id ?? state?.workoutId ?? "", save: false))
+                return
+            }
+            if let id, id == finished?.workoutId, id != state?.workoutId, var late = finished {
+                late.add(early + samples, calories: total)
+                if late != finished { keep(late); onLateBeats?(late) }
+            } else if WatchSync.accepts(showing: id, current: state) {
                 if id != nil { reopen = false } // The Watch moved on to this workout by itself.
                 log?.add(early + samples, calories: total)
                 calories = log?.calories ?? 0
@@ -159,7 +193,11 @@ final class WatchLink: NSObject {
                 if Date().timeIntervalSince(lastSave) > 15 { saveLog() }
             }
             early = [] // Never carried over to a later workout.
-            if let reply = WatchSync.reply(showing: id, version: version, current: state, isSaved: { isSaved?($0) ?? false }) { send(reply) }
+            if let reply = WatchSync.reply(showing: id, version: version, current: state, isSaved: { isSaved?($0) ?? false }) {
+                // The Watch is still on an earlier workout. Once that has ended, it is opened again for this one.
+                if case .finish = reply, state != nil, !stoppedOnWatch { reopen = true }
+                send(reply)
+            }
         }
     }
 

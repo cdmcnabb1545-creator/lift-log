@@ -11,7 +11,7 @@ struct TodayView: View {
 
     private var suggestion: Suggestion {
         if let override, model.data.settings.split.days.contains(override) {
-            return Suggester.plan(override, exercises: model.data.exercises, index: model.index)
+            return Suggester.plan(override, exercises: model.data.library, index: model.index)
         }
         return model.suggestion
     }
@@ -49,7 +49,7 @@ struct TodayView: View {
                     if model.data.settings.split.days.count > 1 {
                         Section("Train something else") {
                             ForEach(model.data.settings.split.days) { day in
-                                Button { withAnimation(.snappy) { override = day } } label: {
+                                Button { withAnimation(Theme.motion(.snappy)) { override = day } } label: {
                                     if day == s.day { Label(day.rawValue, systemImage: "checkmark") } else { Text(day.rawValue) }
                                 }
                             }
@@ -145,7 +145,7 @@ struct TodayView: View {
             BodyMapView(selected: picked, summary: Muscle.trainable.map { "\($0.rawValue) \(model.index.recovery($0).title)" }.joined(separator: ", ")) {
                 Theme.recovery(model.index.recovery($0))
             } onTap: { m in
-                withAnimation(.snappy) { picked = picked == m ? nil : m }
+                withAnimation(Theme.motion(.snappy)) { picked = picked == m ? nil : m }
             }
             .frame(maxHeight: 300)
             .sensoryFeedback(.selection, trigger: picked)

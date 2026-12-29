@@ -96,7 +96,7 @@ struct HistoryView: View {
 
     private func dayCell(_ date: Date, _ n: Int, _ cal: Calendar) -> some View {
         let volume = model.index.volumeByDay[date], selected = day == date
-        return Button { withAnimation(.snappy) { day = selected ? nil : date } } label: {
+        return Button { withAnimation(Theme.motion(.snappy)) { day = selected ? nil : date } } label: {
             VStack(spacing: 0) {
                 Text("\(n)").font(.subheadline.weight(volume == nil ? .regular : .bold).monospacedDigit())
                 Text(volume.map { $0 > 0 ? Format.short($0) : "✓" } ?? " ").font(.system(size: 9, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
@@ -118,7 +118,7 @@ struct HistoryView: View {
     }
 
     private func shift(_ n: Int, _ cal: Calendar) {
-        withAnimation(.snappy) {
+        withAnimation(Theme.motion(.snappy)) {
             day = nil
             month = cal.date(byAdding: .month, value: n, to: month) ?? month
         }

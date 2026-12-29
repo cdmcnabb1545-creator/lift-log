@@ -15,7 +15,7 @@ struct ProgressScreen: View {
     var body: some View {
         NavigationStack {
             Page {
-                Picker("Period", selection: $span.animation(.snappy)) {
+                Picker("Period", selection: $span.animation(Theme.motion(.snappy))) {
                     ForEach(Span.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
