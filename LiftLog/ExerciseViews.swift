@@ -5,27 +5,28 @@ import SwiftUI
 /// Search and muscle filter shared by the library and the picker.
 private struct ExerciseFilter {
     var query = ""
-    var muscle: Muscle?
+    var group: MuscleGroup?
 
     func apply(_ all: [Exercise]) -> [(Muscle, [Exercise])] {
         let q = query.trimmingCharacters(in: .whitespaces)
         let hits = all.filter { ex in
-            (muscle == nil || ex.muscle == muscle || ex.secondary.contains(muscle!))
-                && (q.isEmpty || ex.name.localizedCaseInsensitiveContains(q) || ex.muscle.rawValue.localizedCaseInsensitiveContains(q))
+            (group == nil || ex.muscle.group == group)
+                && (q.isEmpty || ex.name.localizedCaseInsensitiveContains(q) || ex.muscle.rawValue.localizedCaseInsensitiveContains(q)
+                    || ex.muscle.group.rawValue.localizedCaseInsensitiveContains(q))
         }
         let groups = Dictionary(grouping: hits, by: \.muscle)
         return Muscle.allCases.compactMap { m in groups[m].map { (m, $0.sorted { $0.name < $1.name }) } }
     }
 }
 
-private struct MuscleChips: View {
-    @Binding var muscle: Muscle?
+private struct GroupChips: View {
+    @Binding var group: MuscleGroup?
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 chip("All", nil)
-                ForEach(Muscle.allCases.filter { $0 != .other }) { chip($0.rawValue, $0) }
+                ForEach(MuscleGroup.allCases.filter { $0 != .other }) { chip($0.rawValue, $0) }
             }
             .padding(.horizontal, 16)
         }
@@ -34,14 +35,14 @@ private struct MuscleChips: View {
         .listRowSeparator(.hidden)
     }
 
-    private func chip(_ title: String, _ m: Muscle?) -> some View {
-        Button(title) { withAnimation(.snappy) { muscle = m } }
+    private func chip(_ title: String, _ g: MuscleGroup?) -> some View {
+        Button(title) { withAnimation(.snappy) { group = g } }
             .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 14).frame(minHeight: 40)
-            .foregroundStyle(muscle == m ? Theme.onAccent : Color.primary)
-            .background(muscle == m ? Theme.accent : Theme.raised, in: Capsule())
+            .padding(.horizontal, 14).frame(minHeight: 44)
+            .foregroundStyle(group == g ? Theme.onAccent : Color.primary)
+            .background(group == g ? Theme.accent : Theme.raised, in: Capsule())
             .buttonStyle(.plain)
-            .accessibilityAddTraits(muscle == m ? .isSelected : [])
+            .accessibilityAddTraits(group == g ? .isSelected : [])
     }
 }
 
@@ -66,7 +67,7 @@ struct ExerciseLibraryView: View {
         let groups = filter.apply(model.data.exercises)
         NavigationStack {
             List {
-                MuscleChips(muscle: $filter.muscle)
+                GroupChips(group: $filter.group)
                 ForEach(groups, id: \.0) { muscle, list in
                     Section(muscle.rawValue) {
                         ForEach(list) { ex in
@@ -108,7 +109,7 @@ struct ExercisePicker: View {
         let groups = filter.apply(model.data.exercises.filter { !hidden.contains($0.id) })
         NavigationStack {
             List {
-                MuscleChips(muscle: $filter.muscle)
+                GroupChips(group: $filter.group)
                 ForEach(groups, id: \.0) { muscle, list in
                     Section(muscle.rawValue) {
                         ForEach(list) { ex in

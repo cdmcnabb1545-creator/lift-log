@@ -16,7 +16,7 @@ To look around with sample workouts, turn on the `-demo` argument in the scheme.
 - Workout clock, weight lifted, set count and exercise count as you go
 - Live Activity on the Lock Screen and in the Dynamic Island
 - Suggested workout for your split, based on rest, weekly sets per muscle and the lifts you use
-- Animated demo and primary/secondary muscle map for all 47 built-in exercises
+- Animated demo and primary/secondary map across 20 muscles for all 97 built-in exercises
 - Total weight per day, workouts per week, monthly comparison, records and one-rep-max charts
 - Weight, body fat, height and activity
 - Backup, spreadsheet export, and import from the web version

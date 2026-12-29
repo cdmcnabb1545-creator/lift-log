@@ -1,9 +1,13 @@
 import Foundation
 
 public enum Muscle: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
-    case chest = "Chest", back = "Back", lowerBack = "Lower Back", traps = "Traps", shoulders = "Shoulders"
-    case biceps = "Biceps", triceps = "Triceps", forearms = "Forearms", core = "Core"
-    case glutes = "Glutes", quads = "Quads", hamstrings = "Hamstrings", calves = "Calves"
+    case chest = "Chest", upperChest = "Upper Chest"
+    case frontDelts = "Front Delts", sideDelts = "Side Delts", rearDelts = "Rear Delts"
+    case lats = "Lats", upperBack = "Upper Back", traps = "Traps", lowerBack = "Lower Back"
+    case biceps = "Biceps", triceps = "Triceps", forearms = "Forearms"
+    case abs = "Abs", obliques = "Obliques"
+    case quads = "Quads", hamstrings = "Hamstrings", glutes = "Glutes", calves = "Calves"
+    case adductors = "Inner Thighs", abductors = "Outer Hips"
     case cardio = "Cardio", other = "Other"
 
     public var id: String { rawValue }
@@ -11,16 +15,44 @@ public enum Muscle: String, Codable, CaseIterable, Sendable, Hashable, Identifia
     /// Muscles that appear on the body map and count toward weekly targets.
     public static let trainable: [Muscle] = allCases.filter { $0 != .cardio && $0 != .other }
 
+    /// Reads a saved name, including the broader groups the web prototype used.
+    public init(saved name: String) {
+        switch name {
+        case "Back": self = .lats
+        case "Shoulders": self = .sideDelts
+        case "Core": self = .abs
+        default: self = Muscle(rawValue: name) ?? .other
+        }
+    }
+
+    public var group: MuscleGroup {
+        switch self {
+        case .chest, .upperChest: .chest
+        case .frontDelts, .sideDelts, .rearDelts: .shoulders
+        case .lats, .upperBack, .traps, .lowerBack: .back
+        case .biceps, .triceps, .forearms: .arms
+        case .abs, .obliques: .core
+        case .quads, .hamstrings, .glutes, .calves, .adductors, .abductors: .legs
+        case .cardio: .cardio
+        case .other: .other
+        }
+    }
+
     /// Hard sets per week to aim for. Small muscles also get work from compound lifts.
     public var weeklyTarget: Double {
         switch self {
-        case .chest, .back, .quads, .shoulders: 10
-        case .hamstrings, .glutes: 8
-        case .biceps, .triceps, .calves, .core: 6
-        case .traps, .forearms, .lowerBack: 4
+        case .chest, .lats, .quads: 10
+        case .sideDelts, .upperBack, .hamstrings, .glutes: 8
+        case .upperChest, .frontDelts, .rearDelts, .biceps, .triceps, .abs, .calves: 6
+        case .traps, .forearms, .lowerBack, .obliques, .adductors, .abductors: 4
         case .cardio, .other: 0
         }
     }
+}
+
+public enum MuscleGroup: String, CaseIterable, Sendable, Identifiable {
+    case chest = "Chest", back = "Back", shoulders = "Shoulders", arms = "Arms", core = "Core", legs = "Legs", cardio = "Cardio", other = "Other"
+    public var id: String { rawValue }
 }
 
 public enum Equipment: String, Codable, CaseIterable, Sendable, Identifiable {
@@ -48,8 +80,8 @@ public struct Exercise: Codable, Identifiable, Hashable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         name = try c.decode(String.self, forKey: .name)
-        muscle = Muscle(rawValue: (try? c.decode(String.self, forKey: .muscle)) ?? "") ?? .other
-        secondary = ((try? c.decode([String].self, forKey: .secondary)) ?? []).compactMap(Muscle.init)
+        muscle = Muscle(saved: (try? c.decode(String.self, forKey: .muscle)) ?? "")
+        secondary = ((try? c.decode([String].self, forKey: .secondary)) ?? []).map(Muscle.init(saved:)).filter { $0 != .other }
         equipment = Equipment(rawValue: (try? c.decode(String.self, forKey: .equipment)) ?? "") ?? .none
         builtin = (try? c.decode(Bool.self, forKey: .builtin)) ?? false
     }

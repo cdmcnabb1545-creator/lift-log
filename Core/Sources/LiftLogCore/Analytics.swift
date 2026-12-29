@@ -62,7 +62,9 @@ public struct TrainingIndex: Sendable {
     public let stats: [WorkoutStat]
     public let sessions: [String: [ExerciseSession]]
     public let volumeByDay: [Date: Double]
-    public let lastTrained: [Muscle: Date]
+    /// Last day each muscle was the main target, and last day it helped.
+    public let lastPrimary: [Muscle: Date]
+    public let lastSecondary: [Muscle: Date]
     private let statById: [String: Int]
 
     public static func mondayCalendar(_ base: Calendar = .current) -> Calendar {
@@ -78,7 +80,7 @@ public struct TrainingIndex: Sendable {
         self.calendar = calendar
         let byId = Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var stats: [WorkoutStat] = [], sessions: [String: [ExerciseSession]] = [:]
-        var best: [String: Double] = [:], days: [Date: Double] = [:], last: [Muscle: Date] = [:]
+        var best: [String: Double] = [:], days: [Date: Double] = [:], last: [Muscle: Date] = [:], helped: [Muscle: Date] = [:]
 
         for w in workouts.filter({ $0.finishedAt != nil }).sorted(by: { $0.startedAt < $1.startedAt }) {
             // Merge repeats of one exercise so it counts as one session.
@@ -105,7 +107,7 @@ public struct TrainingIndex: Sendable {
                 if let ex, !cardio {
                     muscles[ex.muscle, default: 0] += Double(sets.count)
                     last[ex.muscle] = w.startedAt
-                    for m in ex.secondary { muscles[m, default: 0] += Double(sets.count) / 2 }
+                    for m in ex.secondary { muscles[m, default: 0] += Double(sets.count) / 2; helped[m] = w.startedAt }
                 }
             }
             let day = calendar.startOfDay(for: w.startedAt)
@@ -113,7 +115,7 @@ public struct TrainingIndex: Sendable {
             stats.append(WorkoutStat(id: w.id, name: w.name, date: w.startedAt, day: day, volume: volume, sets: count,
                                      exercises: order.count, minutes: w.minutes, records: records, muscleSets: muscles))
         }
-        self.stats = stats; self.sessions = sessions; volumeByDay = days; lastTrained = last
+        self.stats = stats; self.sessions = sessions; volumeByDay = days; lastPrimary = last; lastSecondary = helped
         statById = Dictionary(stats.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
     }
 
@@ -211,12 +213,19 @@ public struct TrainingIndex: Sendable {
         return (span, out.mapValues { $0 / Double(span) })
     }
 
+    private func days(since date: Date?, _ now: Date) -> Int? {
+        date.map { max(0, calendar.dateComponents([.day], from: calendar.startOfDay(for: $0), to: calendar.startOfDay(for: now)).day!) }
+    }
+    public func daysSincePrimary(_ m: Muscle, now: Date = Date()) -> Int? { days(since: lastPrimary[m], now) }
+    /// Days since the muscle did any work, as the main target or as a helper.
     public func daysSince(_ m: Muscle, now: Date = Date()) -> Int? {
-        lastTrained[m].map { max(0, calendar.dateComponents([.day], from: calendar.startOfDay(for: $0), to: calendar.startOfDay(for: now)).day!) }
+        [days(since: lastPrimary[m], now), days(since: lastSecondary[m], now)].compactMap { $0 }.min()
     }
 
     public func recovery(_ m: Muscle, now: Date = Date()) -> Recovery {
-        switch daysSince(m, now: now) {
+        // Helping is lighter work, so it counts as two days further along.
+        let effective = [days(since: lastPrimary[m], now), days(since: lastSecondary[m], now).map { $0 + 2 }].compactMap { $0 }.min()
+        return switch effective {
         case nil: .ready
         case let d? where d <= 1: .recovering
         case 2: .mostly

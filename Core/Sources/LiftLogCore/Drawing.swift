@@ -59,27 +59,37 @@ public enum BodyMap {
                 Blob([(90, 48), (89, 62), (84, 72), (116, 72), (111, 62), (110, 48)])] + half + half.map(\.mirrored)
     }()
 
+    private static let sideDelt: [(Double, Double)] = [(53, 82), (45, 91), (41, 102), (43, 112), (48, 107), (50, 94)]
+    private static let forearm: [(Double, Double)] = [(40, 151), (33, 161), (27, 182), (25, 200), (32, 200), (41, 178), (48, 157), (47, 150)]
+
     public static let front: [Region] =
         pair(.traps, "f", 0, [(88, 63), (74, 71), (66, 76), (82, 78), (94, 77)])
-        + pair(.shoulders, "f", 0, [(63, 78), (50, 84), (43, 98), (43, 111), (51, 107), (60, 96), (67, 84)])
-        + pair(.chest, "f", 0, [(98, 82), (82, 80), (69, 86), (62, 100), (67, 114), (82, 119), (98, 114)])
+        + pair(.sideDelts, "f", 0, sideDelt)
+        + pair(.frontDelts, "f", 0, [(64, 78), (56, 82), (53, 94), (51, 107), (60, 97), (67, 84)])
+        + pair(.upperChest, "f", 0, [(98, 82), (82, 80), (70, 85), (63, 96), (80, 94), (98, 96)])
+        + pair(.chest, "f", 0, [(98, 98), (80, 96), (63, 99), (64, 109), (70, 116), (83, 120), (98, 115)])
         + pair(.biceps, "f", 0, [(51, 111), (43, 118), (39, 134), (42, 147), (49, 144), (56, 128), (57, 114)])
-        + pair(.forearms, "f", 0, [(40, 150), (33, 160), (27, 182), (25, 200), (32, 200), (41, 178), (48, 156), (47, 149)])
-        + pair(.core, "f", 0, [(98, 120), (86, 122), (84, 145), (85, 175), (91, 200), (98, 208)])
-        + pair(.core, "f", 1, [(81, 123), (69, 119), (68, 140), (73, 168), (68, 192), (82, 196), (81, 160)])
-        + pair(.quads, "f", 0, [(70, 212), (63, 236), (63, 268), (69, 296), (76, 280), (78, 245), (77, 218)])
-        + pair(.quads, "f", 1, [(81, 222), (81, 250), (78, 282), (77, 302), (87, 302), (92, 282), (92, 252), (89, 232)])
+        + pair(.forearms, "f", 0, forearm)
+        + pair(.abs, "f", 0, [(98, 120), (86, 122), (84, 145), (85, 175), (91, 200), (98, 208)])
+        + pair(.obliques, "f", 0, [(81, 123), (69, 119), (68, 140), (73, 168), (68, 192), (82, 196), (81, 160)])
+        + pair(.abductors, "f", 0, [(69, 196), (64, 206), (62, 222), (64, 232), (70, 212), (75, 201)])
+        + pair(.quads, "f", 0, [(71, 214), (63, 238), (63, 268), (69, 296), (76, 280), (77, 245), (76, 220)])
+        + pair(.quads, "f", 1, [(80, 224), (80, 250), (78, 282), (77, 302), (87, 302), (91, 282), (90, 254), (86, 234)])
+        + pair(.adductors, "f", 0, [(97, 218), (86, 219), (91, 238), (94, 262), (95, 280), (98, 256), (99, 236)])
         + pair(.calves, "f", 0, [(69, 324), (66, 344), (69, 372), (74, 384), (75, 350), (74, 330)])
         + pair(.calves, "f", 1, [(86, 326), (81, 344), (80, 370), (83, 380), (87, 356), (89, 338)])
 
     public static let back: [Region] =
         pair(.traps, "b", 0, [(98, 58), (91, 64), (70, 75), (82, 86), (92, 108), (98, 132)])
-        + pair(.shoulders, "b", 0, [(66, 78), (51, 84), (43, 98), (43, 111), (52, 106), (64, 98), (75, 88)])
-        + pair(.back, "b", 0, [(78, 91), (65, 101), (62, 114), (67, 138), (76, 160), (90, 166), (97, 150), (90, 118)])
+        + pair(.sideDelts, "b", 0, sideDelt)
+        + pair(.rearDelts, "b", 0, [(66, 78), (57, 82), (54, 94), (52, 106), (64, 98), (75, 88)])
+        + pair(.upperBack, "b", 0, [(78, 91), (67, 100), (64, 109), (78, 116), (92, 126), (89, 107)])
+        + pair(.lats, "b", 0, [(63, 112), (65, 136), (75, 159), (90, 166), (97, 150), (93, 130), (78, 119)])
         + pair(.triceps, "b", 0, [(50, 110), (42, 120), (39, 136), (43, 149), (51, 144), (57, 126), (58, 110)])
-        + pair(.forearms, "b", 0, [(40, 152), (33, 162), (27, 182), (25, 200), (32, 200), (41, 178), (48, 158), (47, 151)])
-        + pair(.lowerBack, "b", 0, [(98, 158), (90, 170), (76, 166), (74, 184), (84, 194), (98, 200)])
-        + pair(.glutes, "b", 0, [(97, 204), (84, 198), (69, 201), (64, 219), (69, 238), (84, 243), (97, 234)])
+        + pair(.forearms, "b", 0, forearm)
+        + pair(.lowerBack, "b", 0, [(98, 158), (90, 170), (79, 167), (79, 182), (86, 194), (98, 200)])
+        + pair(.abductors, "b", 0, [(74, 180), (66, 192), (63, 208), (69, 203), (81, 196), (78, 186)])
+        + pair(.glutes, "b", 0, [(97, 206), (84, 200), (69, 205), (64, 221), (69, 238), (84, 243), (97, 234)])
         + pair(.hamstrings, "b", 0, [(68, 244), (63, 266), (68, 298), (75, 304), (78, 278), (79, 248)])
         + pair(.hamstrings, "b", 1, [(83, 249), (82, 278), (80, 304), (88, 300), (93, 272), (95, 246)])
         + pair(.calves, "b", 0, [(71, 317), (65, 336), (68, 360), (76, 370), (78, 344), (77, 322)])
@@ -220,6 +230,8 @@ public struct Demo: Sendable {
             foot(knee, ankle, .body)
             stripe(.quads, hip, knee, 0.15, 0.85, 3.5, 7)
             stripe(.hamstrings, hip, knee, 0.2, 0.85, -3.5, 7)
+            stripe(.adductors, hip + Pt(front ? (mirror ? 4 : -4) : 0, 0), knee, 0.1, 0.65, 0, 6)
+            stripe(.abductors, hip + Pt(front ? (mirror ? -4 : 4) : 0, 0), knee, front ? 0.05 : -0.12, front ? 0.45 : 0.22, 0, 7)
             stripe(.calves, knee, ankle, 0.12, 0.6, -2.5, 6)
         }
         func arms(_ mirror: Bool) {
@@ -229,7 +241,8 @@ public struct Demo: Sendable {
             stripe(.biceps, r, e, 0.3, 0.9, 2.5, 5.5)
             stripe(.triceps, r, e, 0.25, 0.9, -2.5, 5.5)
             stripe(.forearms, e, h, 0.1, 0.65, 0, 5)
-            if let paint = tint(.shoulders) { out.append(.circle(r, 6.5, paint)) }
+            if let paint = [Muscle.frontDelts, .sideDelts, .rearDelts].compactMap(tint).first(where: { $0 == .primary })
+                ?? [Muscle.frontDelts, .sideDelts, .rearDelts].compactMap(tint).first { out.append(.circle(r, 6.5, paint)) }
         }
         func joint(_ j: Joint) -> Pt { switch j { case .hand: s.hand; case .hip: s.hip; case .neck: s.neck; case .foot: s.foot } }
 
@@ -256,18 +269,23 @@ public struct Demo: Sendable {
         out.append(.circle(s.head, 11, .body))
         if front {
             for f in [flip, { $0 }] as [(Pt) -> Pt] {
-                let inner = s.neck + Pt(4, 12), outer = s.neck + Pt(14, 13)
-                if let p = tint(.chest) { out.append(.line(f(inner), f(outer), width: 13, p)) }
-                if let p = tint(.back) { out.append(.line(f(s.neck + Pt(12, 16 * torsoScale)), f(s.neck + Pt(6, 36 * torsoScale)), width: 10, p)) }
+                if let p = tint(.chest) { out.append(.line(f(s.neck + Pt(4, 16)), f(s.neck + Pt(13, 16)), width: 9, p)) }
+                if let p = tint(.upperChest) { out.append(.line(f(s.neck + Pt(4, 8)), f(s.neck + Pt(13, 8)), width: 7, p)) }
+                if let p = tint(.lats) { out.append(.line(f(s.neck + Pt(12, 20 * torsoScale)), f(s.neck + Pt(6, 38 * torsoScale)), width: 10, p)) }
+                if let p = tint(.upperBack) { out.append(.line(f(s.neck + Pt(4, 10 * torsoScale)), f(s.neck + Pt(11, 12 * torsoScale)), width: 9, p)) }
+                if let p = tint(.obliques) { out.append(.line(f(s.neck + Pt(11, 28)), f(s.neck + Pt(9, 44)), width: 5, p)) }
                 if let p = tint(.traps) { out.append(.line(f(s.neck + Pt(1, -1)), f(s.root + Pt(-5, -4)), width: 6, p)) }
             }
-            if let p = tint(.core) { out.append(.line(s.neck + Pt(0, 27), s.hip + Pt(0, -4), width: 13, p)) }
+            if let p = tint(.abs) { out.append(.line(s.neck + Pt(0, 28), s.hip + Pt(0, -4), width: 11, p)) }
         } else {
-            stripe(.back, s.neck, s.hip, 0.12, 0.6, -5.5, 9)
+            stripe(.lats, s.neck, s.hip, 0.36, 0.64, -5.5, 9)
+            stripe(.upperBack, s.neck, s.hip, 0.14, 0.34, -5.5, 9)
             stripe(.lowerBack, s.neck, s.hip, 0.68, 0.92, -5.5, 8)
             stripe(.traps, s.neck, s.hip, -0.05, 0.14, -4.5, 8)
-            stripe(.chest, s.neck, s.hip, 0.12, 0.38, 5.5, 9)
-            stripe(.core, s.neck, s.hip, 0.5, 0.92, 5.5, 8)
+            stripe(.chest, s.neck, s.hip, 0.22, 0.42, 5.5, 9)
+            stripe(.upperChest, s.neck, s.hip, 0.06, 0.2, 5.5, 8)
+            stripe(.abs, s.neck, s.hip, 0.54, 0.92, 5.5, 8)
+            stripe(.obliques, s.neck, s.hip, 0.56, 0.88, 0.5, 6)
             stripe(.glutes, s.neck, s.hip, 1.0, 1.08, -5, 12)
         }
 
@@ -397,6 +415,94 @@ public enum Demos {
             return pose(78, 92, 42, arm: at(150, 84), leg: at(98 + r * cos(a), 152 + r * sin(a)), farLeg: at(98 - r * cos(a), 152 - r * sin(a)))
         }, props: [.fixed(Pt(64, 102), Pt(90, 102), 7), .fixed(Pt(78, 104), Pt(98, 152), 5), .fixed(Pt(98, 152), Pt(142, 118), 5), .fixed(Pt(142, 118), Pt(150, 86), 5), .fixed(Pt(98, 152), Pt(98, 181), 5), .fixed(Pt(66, 181), Pt(146, 181), 5), .fixed(Pt(142, 118), Pt(140, 181), 5)],
                          loops: true, seconds: 1.4)
+        // More chest and shoulders
+        d["decline-bench"] = Demo(poses: [pose(114, 112, -106, arm: at(64, 74), leg: at(150, 152)), pose(114, 112, -106, arm: at(72, 110), leg: at(150, 152))],
+                                  props: [.fixed(Pt(38, 146), Pt(118, 126), 7), .fixed(Pt(54, 146), Pt(54, 181), 4), .fixed(Pt(108, 132), Pt(108, 181), 4), .fixed(Pt(134, 150), Pt(134, 181), 4), .fixed(Pt(130, 146), Pt(142, 146), 7), .barbell(.hand, radius: 17)], elbow: 1)
+        let backrest: Prop = .fixed(Pt(56, 74), Pt(66, 138), 6)
+        d["machine-press"] = Demo(poses: [pose(80, 130, -8, arm: at(92, 96), leg: at(120, 174)), pose(80, 130, -8, arm: at(125, 88), leg: at(120, 174))],
+                                  props: seat + [backrest, .fixed(Pt(150, 40), Pt(150, 181), 5), .barbell(.hand, radius: 6)], elbow: 1)
+        d["pec-deck"] = Demo(view: .front, poses: d["chest-fly"]!.poses, props: [.fixed(Pt(100, 20), Pt(100, 90), 12)])
+        d["reverse-pec-deck"] = Demo(view: .front, poses: d["chest-fly"]!.poses.reversed())
+        d["low-fly"] = Demo(view: .front, poses: [pose(100, 95, 0, arm: .bones(40, 34), leg: stand), pose(100, 95, 0, arm: .bones(108, 235), leg: stand)],
+                            props: [.cable(from: Pt(186, 168)), .fixed(Pt(188, 24), Pt(188, 181), 5), .fixed(Pt(12, 24), Pt(12, 181), 5)])
+        d["pullover"] = Demo(poses: [pose(108, 124, -91, arm: .bones(184, 180), leg: at(142, 174)), pose(108, 124, -91, arm: .bones(250, 262), leg: at(142, 174))], props: bench + [.dumbbell(.hand)])
+        d["arnold"] = d["db-shoulder"]
+        d["machine-shoulder"] = Demo(poses: d["db-shoulder"]!.poses, props: seat + [backrest, .barbell(.hand, radius: 6)], elbow: 1)
+        d["front-raise"] = Demo(poses: [pose(96, 94.5, 0, arm: .bones(4, 8)), pose(96, 94.5, -2, arm: .bones(88, 90))], props: [.dumbbell(.hand)])
+        d["cable-lat-raise"] = Demo(view: .front, poses: d["lat-raise"]!.poses, props: [.cable(from: Pt(112, 178))])
+        d["upright-row"] = Demo(view: .front, poses: [pose(100, 95, 0, arm: .bones(6, -10), leg: stand), pose(100, 95, 0, arm: .bones(102, -52), leg: stand)], props: [.barbell(.hand, radius: 12)])
+
+        // More back
+        d["pendlay-row"] = Demo(poses: [pose(70, 108, 74, arm: at(118, 146)), pose(70, 108, 74, arm: at(100, 114))], props: [.barbell(.hand, radius: 17)], elbow: 1)
+        d["chest-row"] = Demo(poses: [pose(66, 124, 52, arm: at(112, 144), leg: at(48, 174)), pose(66, 124, 52, arm: at(94, 114), leg: at(48, 174))],
+                              props: [.fixed(Pt(76, 134), Pt(118, 102), 7), .fixed(Pt(100, 118), Pt(128, 181), 4), .dumbbell(.hand)], elbow: 1)
+        d["straight-arm"] = Demo(poses: [pose(84, 95, 18, arm: .bones(116, 112), leg: at(90, 174)), pose(86, 95, 12, arm: .bones(16, 12), leg: at(90, 174))],
+                                 props: [.cable(from: Pt(172, 12)), .fixed(Pt(174, 8), Pt(174, 181), 5)])
+        d["machine-row"] = Demo(poses: [pose(76, 130, 4, arm: at(130, 94), leg: at(118, 174)), pose(76, 130, 0, arm: at(94, 100), leg: at(118, 174))],
+                                props: seat + [.fixed(Pt(98, 86), Pt(98, 118), 7), .fixed(Pt(98, 118), Pt(98, 181), 4), .fixed(Pt(156, 50), Pt(156, 181), 5), .cable(from: Pt(154, 92)), .barbell(.hand, radius: 5)], elbow: 1)
+        d["inverted-row"] = Demo(poses: [pose(97.7, 138.5, -66.5, arm: at(54, 64), leg: at(171, 170)), pose(110.4, 117.9, -49.3, arm: at(54, 64), leg: at(171, 170))],
+                                 props: [.fixed(Pt(54, 64), Pt(54, 181), 5), .fixed(Pt(42, 64), Pt(66, 64), 5)], elbow: 1)
+        d["back-ext"] = Demo(poses: [pose(112, 108, 138, arm: .fromRoot(Pt(-14, 6)), leg: at(56, 164)), pose(112, 108, 46, arm: .fromRoot(Pt(6, 18)), leg: at(56, 164))],
+                             props: [.fixed(Pt(92, 140), Pt(116, 124), 9), .fixed(Pt(106, 134), Pt(116, 181), 5), .fixed(Pt(42, 158), Pt(60, 178), 6)], elbow: 1)
+        d["rack-pull"] = Demo(poses: [pose(76, 108, 48, arm: at(106, 126)), pose(96, 94.5, 0, arm: at(102, 99))], props: [.fixed(Pt(92, 148), Pt(122, 148), 5), .fixed(Pt(120, 150), Pt(120, 181), 5), .barbell(.hand, radius: 18)])
+        d["close-pulldown"] = d["lat-pulldown"]
+        d["assisted-pullup"] = d["pullup"]
+        d["barbell-shrug"] = Demo(view: .front, poses: d["shrug"]!.poses, props: [.barbell(.hand, radius: 14)])
+        let stride: [Pose] = [(24.0, 6.0, -20.0, -36.0), (4, 0, 14, -34), (-20, -36, 24, 6), (14, -34, 4, 0)].map { a in
+            pose(98, a.0 == 4 || a.0 == 14 ? 95 : 97, 3, arm: .bones(0, 4), leg: .bones(a.0, a.1), farArm: .bones(0, 4), farLeg: .bones(a.2, a.3))
+        }
+        d["farmers-walk"] = Demo(poses: stride, props: [.dumbbell(.hand)], loops: true, seconds: 1.5)
+        d["walk"] = Demo(poses: stride.enumerated().map { i, p in
+            var p = p
+            let swing = [-24.0, 0, 24, 0][i]
+            p.arm = .bones(swing, swing + 16); p.farArm = .bones(-swing, -swing + 16)
+            return p
+        }, loops: true, seconds: 1.3)
+
+        // More arms
+        d["incline-curl"] = Demo(poses: [pose(104, 138, -47, arm: .bones(-4, 4), leg: at(146, 174)), pose(104, 138, -47, arm: .bones(2, 138), leg: at(146, 174))], props: incline + [.dumbbell(.hand)])
+        d["ez-curl"] = d["curl"]
+        d["reverse-curl"] = d["curl"]
+        d["cable-curl"] = Demo(poses: curl, props: [.cable(from: Pt(150, 176)), .fixed(Pt(154, 24), Pt(154, 181), 5)])
+        d["concentration-curl"] = Demo(poses: [pose(74, 134, 42, arm: .bones(4, 8), leg: at(116, 174)), pose(74, 134, 42, arm: .bones(4, 132), leg: at(116, 174))],
+                                       props: [.fixed(Pt(56, 146), Pt(92, 146), 7), .fixed(Pt(74, 149), Pt(74, 181), 4), .dumbbell(.hand)])
+        d["db-oh-ext"] = Demo(poses: d["oh-ext"]!.poses, props: [.dumbbell(.hand)])
+        d["kickback"] = Demo(poses: [pose(72, 104, 62, arm: .bones(-66, 6)), pose(72, 104, 62, arm: .bones(-66, -72))], props: [.dumbbell(.hand)])
+        d["bench-dip"] = Demo(poses: [pose(86, 116, -8, arm: at(64, 116), leg: at(146, 166)), pose(90, 146, -8, arm: at(64, 116), leg: at(146, 166))],
+                              props: [.fixed(Pt(34, 122), Pt(70, 122), 7), .fixed(Pt(44, 125), Pt(44, 181), 4), .fixed(Pt(62, 125), Pt(62, 181), 4)], elbow: 1)
+        d["diamond-pushup"] = d["pushup"]
+
+        // More core
+        let floorLeg = at(140, 173)
+        d["crunch"] = Demo(poses: [pose(102, 169, -90, arm: .fromRoot(Pt(6, -16)), leg: floorLeg), pose(102, 169, -58, arm: .fromRoot(Pt(4, -18)), leg: floorLeg)])
+        d["lying-raise"] = Demo(poses: [pose(92, 169, -90, arm: .bones(90, 90), leg: .bones(92, 92)), pose(92, 169, -90, arm: .bones(90, 90), leg: .bones(168, 172))])
+        d["russian-twist"] = Demo(poses: [pose(84, 164, -34, arm: at(96, 126), leg: at(148, 148)), pose(84, 164, -34, arm: at(94, 156), leg: at(148, 148))], props: [.dumbbell(.hand)], elbow: 1)
+        d["bicycle-crunch"] = Demo(poses: [pose(92, 167, -58, arm: .fromRoot(Pt(4, -18)), leg: .bones(152, 62), farLeg: .bones(100, 98)),
+                                           pose(92, 167, -58, arm: .fromRoot(Pt(4, -18)), leg: .bones(100, 98), farLeg: .bones(152, 62))], seconds: 2)
+        d["mountain-climber"] = Demo(poses: [pose(106.5, 139, 68.6, arm: at(154, 175), leg: at(118, 166), farLeg: at(32, 170)),
+                                             pose(106.5, 139, 68.6, arm: at(154, 175), leg: at(32, 170), farLeg: at(118, 166))], elbow: 1, seconds: 1.2)
+
+        // More legs
+        d["goblet-squat"] = Demo(poses: d["front-squat"]!.poses, props: [.dumbbell(.hand)], elbow: 1)
+        d["hack-squat"] = Demo(poses: [pose(88, 100, -18, arm: .fromRoot(Pt(8, 4)), leg: at(112, 172)), pose(72, 140, -18, arm: .fromRoot(Pt(8, 4)), leg: at(112, 172))],
+                               props: [.fixed(Pt(30, 20), Pt(74, 181), 5), .fixed(Pt(100, 181), Pt(134, 174), 6)], elbow: 1)
+        d["step-up"] = Demo(poses: [pose(92, 99, 14, arm: .bones(0, 6), leg: at(122, 134), farLeg: at(84, 174)), pose(116, 57, 2, arm: .bones(0, 6), leg: at(122, 134), farLeg: at(112, 134))],
+                            props: [.fixed(Pt(104, 145), Pt(152, 145), 7), .fixed(Pt(110, 148), Pt(110, 181), 5), .fixed(Pt(146, 148), Pt(146, 181), 5), .dumbbell(.hand)])
+        d["sumo-deadlift"] = Demo(poses: [pose(74, 130, 54, arm: at(106, 152)), pose(96, 94.5, 0, arm: at(102, 99))], props: [.barbell(.hand, radius: 20)])
+        d["good-morning"] = Demo(poses: [pose(96, 94.5, 2, arm: .fromRoot(Pt(7, 8))), pose(72, 104, 74, arm: .fromRoot(Pt(7, 8)))], props: [.barbell(.neck, radius: 17)], elbow: 1)
+        d["single-leg-rdl"] = Demo(poses: [pose(96, 95, 0, arm: .bones(4, 6), farLeg: .bones(-2, -6)), pose(86, 98, 78, arm: .bones(-2, 2), farLeg: .bones(-80, -84))], props: [.dumbbell(.hand)])
+        d["nordic-curl"] = Demo(poses: [pose(70, 137, 0, arm: .fromRoot(Pt(12, 22)), leg: .bones(0, -90)), pose(102.8, 154, 55, arm: .fromRoot(Pt(20, 20)), leg: .bones(-55, -90))],
+                                props: [.fixed(Pt(28, 166), Pt(44, 166), 7), .fixed(Pt(26, 166), Pt(26, 181), 4)], elbow: 1)
+        d["glute-bridge"] = Demo(poses: [pose(100, 169, -90, arm: .bones(90, 90), leg: at(138, 173)), pose(95, 141, -114, arm: .bones(86, 82), leg: at(138, 173))])
+        d["pull-through"] = Demo(poses: [pose(72, 104, 70, arm: at(86, 126)), pose(96, 94.5, 0, arm: at(102, 98))], props: [.cable(from: Pt(20, 164)), .fixed(Pt(18, 24), Pt(18, 181), 5)])
+        d["glute-kickback"] = Demo(poses: [pose(90, 95, 18, arm: at(140, 74), leg: .bones(14, -4), farLeg: at(92, 174)), pose(90, 95, 26, arm: at(140, 74), leg: .bones(-42, -44), farLeg: at(92, 174))],
+                                   props: [.fixed(Pt(142, 60), Pt(142, 181), 5), .fixed(Pt(130, 74), Pt(142, 74), 5)], elbow: 1)
+        let wide = pose(100, 98, 0, arm: .bones(26, -62), leg: .bones(58, 4)), narrow = pose(100, 98, 0, arm: .bones(26, -62), leg: .bones(12, 0))
+        let hipSeat: [Prop] = [.fixed(Pt(76, 107), Pt(124, 107), 10), .fixed(Pt(100, 107), Pt(100, 181), 6), .fixed(Pt(100, 26), Pt(100, 98), 26)]
+        d["hip-adduction"] = Demo(view: .front, poses: [wide, narrow], props: hipSeat)
+        d["hip-abduction"] = Demo(view: .front, poses: [narrow, wide], props: hipSeat)
+        d["seated-calf"] = Demo(poses: [pose(76, 130, 4, arm: at(108, 120), leg: at(114, 173)), pose(76, 130, 4, arm: at(108, 112), leg: at(115, 162))],
+                                props: [.fixed(Pt(58, 142), Pt(92, 142), 7), .fixed(Pt(74, 145), Pt(74, 181), 4), .fixed(Pt(144, 110), Pt(144, 181), 5), .fixed(Pt(144, 110), Pt(110, 114), 6)], elbow: 1)
         return d
     }()
 

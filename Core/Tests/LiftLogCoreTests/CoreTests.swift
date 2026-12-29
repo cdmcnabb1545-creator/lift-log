@@ -111,6 +111,8 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
         #expect(i.recentMuscleSets(now: now)[.quads] == nil)
         #expect(i.recovery(.chest, now: now) == .recovering)
         #expect(i.recovery(.quads, now: now) == .ready)
+        // Helping on bench today leaves triceps further along than chest.
+        #expect(i.recovery(.triceps, now: now) == .mostly && i.daysSince(.triceps, now: now) == 0 && i.daysSincePrimary(.triceps, now: now) == nil)
         #expect(!i.underTrained(now: now).contains { $0.muscle == .cardio })
     }
     @Test func balanceAveragesOverWeeksTrained() {
@@ -157,14 +159,15 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
         let i = index((0..<4).map { d in workout(10 + d * 7, known.map { ($0, [set(50, 8)]) }) })
         let s = Suggester.plan(.push, exercises: Seeds.exercises, index: i, now: now)
         #expect(s.newExerciseId != nil && i.sessions[s.newExerciseId!] == nil)
-        #expect(Set(s.exerciseIds.compactMap { id in Seeds.exercises.first { $0.id == id }?.muscle }) == [.chest, .shoulders, .triceps])
+        let muscles = Set(s.exerciseIds.compactMap { id in Seeds.exercises.first { $0.id == id }?.muscle })
+        #expect(muscles.isSuperset(of: SplitDay.push.muscles))
         #expect(Set(s.exerciseIds).count == s.exerciseIds.count)
         #expect(Suggester.plan(.push, exercises: Seeds.exercises, index: index([]), now: now).newExerciseId == nil)
     }
     @Test func coversEveryMainMuscleOfTheDay() {
         let ids = Suggester.plan(.push, exercises: Seeds.exercises, index: index([]), now: now).exerciseIds
         let muscles = Set(ids.compactMap { id in Seeds.exercises.first { $0.id == id }?.muscle })
-        #expect(muscles == [.chest, .shoulders, .triceps])
+        #expect(muscles.isSuperset(of: SplitDay.push.muscles))
     }
     @Test func newEntryStartsFromLastTime() {
         let i = index([workout(3, [("bench", [set(135, 8, .warmup), set(185, 5), set(185, 5)])])])
@@ -180,7 +183,7 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
     let web = """
     {"schema":1,"updatedAt":"2026-12-28T17:03:06.123Z",
      "exercises":[{"id":"bench","name":"Bench Press","muscle":"Chest","equipment":"Barbell","builtin":true},
-                  {"id":"mine","name":"Sled Push","muscle":"Quads","equipment":"","builtin":false}],
+                  {"id":"old","name":"Band Pull","muscle":"Back","equipment":"","builtin":false},{"id":"mine","name":"Sled Push","muscle":"Quads","equipment":"","builtin":false}],
      "routines":[{"id":"push","name":"Push","exerciseIds":["bench"],"targetReps":{"bench":5},"builtin":true}],
      "workouts":[{"id":"w1","name":"Push","routineId":null,"startedAt":"2026-12-20T17:30:00.000Z","finishedAt":"2026-12-20T18:30:00.000Z",
        "entries":[{"exerciseId":"bench","notes":"easy, \\"fast\\"","sets":[{"type":"normal","weight":185,"reps":5,"rpe":7.5,"done":true},{"type":"drop","weight":"","reps":"8","rpe":"","done":true}]}]}],
@@ -191,7 +194,8 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
     @Test func importsTheWebPrototype() throws {
         let d = try Backup.restore(Data(web.utf8))
         #expect(d.exercises.contains { $0.id == "mine" && $0.equipment == .none })
-        #expect(d.exercises.first { $0.id == "bench" }?.secondary == [.triceps, .shoulders])
+        #expect(d.exercises.first { $0.id == "bench" }?.secondary == [.triceps, .frontDelts, .upperChest])
+        #expect(d.exercises.first { $0.id == "old" }?.muscle == .lats)
         let sets = d.workouts[0].entries[0].sets
         #expect(sets[0].weight == 185 && sets[0].rpe == 7.5)
         #expect(sets[1].weight == nil && sets[1].reps == 8 && sets[1].type == .drop)
@@ -233,7 +237,7 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
 @Suite struct DrawingTests {
     @Test func everyBuiltinHasADemoAndEveryDemoAnExercise() {
         #expect(Set(Demos.all.keys) == Set(Seeds.exercises.map(\.id)))
-        #expect(Set(Seeds.cues.keys).isSubset(of: Demos.all.keys))
+        #expect(Set(Seeds.cues.keys) == Set(Seeds.exercises.filter { $0.muscle != .cardio }.map(\.id)))
     }
     @Test func routinesUseRealExercises() {
         let ids = Set(Seeds.exercises.map(\.id))
@@ -258,6 +262,12 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
             }
         }
         #expect(lit)
+    }
+    @Test func everyMuscleHasAnExerciseAndASplitDay() {
+        #expect(Muscle.trainable.count == 20)
+        #expect(Set(Seeds.exercises.map(\.id)).count == Seeds.exercises.count)
+        #expect(Set(Seeds.exercises.map(\.muscle)).isSuperset(of: Muscle.trainable))
+        #expect(Seeds.exercises.allSatisfy { !$0.secondary.contains($0.muscle) })
     }
     @Test func everyTrainableMuscleIsOnTheMap() {
         #expect(Set((BodyMap.front + BodyMap.back).map(\.muscle)) == Set(Muscle.trainable))

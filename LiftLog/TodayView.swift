@@ -172,9 +172,9 @@ struct TodayView: View {
     private func lastTrained(_ m: Muscle) -> String {
         switch model.index.daysSince(m) {
         case nil: "not trained yet"
-        case 0?: "trained today"
-        case 1?: "trained yesterday"
-        case let d?: "trained \(d) days ago"
+        case 0?: "worked today"
+        case 1?: "worked yesterday"
+        case let d?: "worked \(d) days ago"
         }
     }
 

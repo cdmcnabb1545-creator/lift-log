@@ -28,14 +28,14 @@ public enum SplitDay: String, Codable, CaseIterable, Sendable, Identifiable {
     /// Most important first.
     public var muscles: [Muscle] {
         switch self {
-        case .push: [.chest, .shoulders, .triceps]
-        case .pull: [.back, .biceps, .traps]
-        case .legs, .lower: [.quads, .hamstrings, .glutes, .calves, .core]
-        case .upper: [.chest, .back, .shoulders, .biceps, .triceps]
-        case .full: [.quads, .chest, .back, .hamstrings, .shoulders, .core]
-        case .chest: [.chest, .triceps]
-        case .back: [.back, .traps, .biceps]
-        case .shoulders: [.shoulders, .traps, .core]
+        case .push: [.chest, .frontDelts, .triceps, .sideDelts, .upperChest]
+        case .pull: [.lats, .upperBack, .biceps, .rearDelts, .traps]
+        case .legs, .lower: [.quads, .hamstrings, .glutes, .calves, .abs, .adductors, .abductors]
+        case .upper: [.chest, .lats, .upperBack, .sideDelts, .biceps, .triceps, .upperChest, .rearDelts]
+        case .full: [.quads, .chest, .lats, .hamstrings, .sideDelts, .upperBack, .abs]
+        case .chest: [.chest, .upperChest, .triceps]
+        case .back: [.lats, .upperBack, .traps, .lowerBack, .biceps]
+        case .shoulders: [.sideDelts, .frontDelts, .rearDelts, .traps]
         case .arms: [.biceps, .triceps, .forearms]
         }
     }
@@ -81,6 +81,8 @@ public enum Suggester {
         let pool = exercises.filter { muscles.contains($0.muscle) }.enumerated().map { i, ex in
             (i, ex, (index.sessions[ex.id] ?? []).count { $0.date >= since })
         }
+        // Every main muscle of the day gets one exercise before any gets a second.
+        var uncovered = Set(muscles.prefix(5))
         var picked: [Exercise] = []
         while picked.count < count {
             func score(_ item: (Int, Exercise, Int)) -> Double {
@@ -91,7 +93,9 @@ public enum Suggester {
                 return own + extra + min(log2(1 + Double(uses)), 3) - repeats * 2.5 - Double(order) * 0.01
             }
             let left = pool.filter { item in !picked.contains { $0.id == item.1.id } }
-            guard let next = left.max(by: { score($0) < score($1) })?.1 else { break }
+            let first = left.filter { uncovered.contains($0.1.muscle) }
+            guard let next = (first.isEmpty ? left : first).max(by: { score($0) < score($1) })?.1 else { break }
+            uncovered.remove(next.muscle)
             picked.append(next)
             need[next.muscle, default: 0] -= 3
             for m in next.secondary where need[m] != nil { need[m]! -= 1.5 }
@@ -120,7 +124,7 @@ public enum Suggester {
     static func reason(_ day: SplitDay, _ behind: [Muscle], _ index: TrainingIndex, _ now: Date) -> String {
         if index.stats.isEmpty { return "A good place to start. Suggestions adapt as you log." }
         let main = day.muscles.prefix(3)
-        let days = main.compactMap { index.daysSince($0, now: now) }.min()
+        let days = main.compactMap { index.daysSincePrimary($0, now: now) }.min()
         let rest = switch days {
         case nil: "Not trained yet."
         case 0?: "Trained today, so go lighter or rest."
