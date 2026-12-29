@@ -66,28 +66,31 @@ private struct WorkoutPage: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .navigationTitle(tracker.state?.name ?? "Lift Log")
     }
 
     @ViewBuilder private func controls(_ s: WatchState) -> some View {
-        if let start = s.restStart, let end = s.restEnd, end > start, end > Date() {
-            HStack {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Rest").font(.caption2).foregroundStyle(.secondary)
-                    Text(timerInterval: start...end, countsDown: true).font(.title2.weight(.bold).monospacedDigit()).foregroundStyle(accent)
+        // One row, so both buttons fit on the smallest Watch.
+        HStack(spacing: 6) {
+            if let start = s.restStart, let end = s.restEnd, end > start, end > Date() {
+                Button { tracker.skipRest() } label: {
+                    VStack(spacing: 0) {
+                        Text(timerInterval: start...end, countsDown: true).font(.headline.monospacedDigit()).foregroundStyle(accent)
+                            .multilineTextAlignment(.center)
+                        Text("Skip rest").font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    .frame(maxWidth: .infinity)
                 }
-                Spacer()
-                Button("Skip") { tracker.skipRest() }.frame(width: 72)
+            }
+            if s.setId != nil {
+                Button { tracker.completeSet() } label: {
+                    Text("Done").font(.headline).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(tracker.pendingSet != nil)
+                .doubleTap()
             }
         }
-        if s.setId != nil {
-            Button { tracker.completeSet() } label: {
-                Label("Done", systemImage: "checkmark").font(.headline).frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(tracker.pendingSet != nil)
-            .doubleTap()
-        } else if s.doneSets < s.totalSets {
+        if s.setId == nil, s.doneSets < s.totalSets {
             Text("Enter reps on your iPhone.").font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -100,10 +103,10 @@ private struct HeartLine: View {
         let zone = tracker.bpm.map { HeartZone.zone(bpm: $0, max: tracker.state?.maxRate ?? HeartZone.defaultMax) }
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Image(systemName: "heart.fill").foregroundStyle(zone.map(zoneColor) ?? .gray)
-            Text(tracker.bpm.map(String.init) ?? "--").font(.title2.weight(.bold).monospacedDigit())
-            if let zone { Text(HeartZone.title(zone)).font(.caption2).foregroundStyle(zoneColor(zone)).lineLimit(1) }
-            Spacer()
-            if let s = tracker.state { Text("\(s.doneSets)/\(s.totalSets)").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+            Text(tracker.bpm.map(String.init) ?? "--").font(.title2.weight(.bold).monospacedDigit()).fixedSize()
+            if let zone { Text(HeartZone.title(zone)).font(.caption2).foregroundStyle(zoneColor(zone)).lineLimit(1).minimumScaleFactor(0.6) }
+            Spacer(minLength: 0)
+            if let s = tracker.state { Text("\(s.doneSets)/\(s.totalSets)").font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize() }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tracker.bpm.map { "Heart rate \($0)" } ?? "Waiting for heart rate")
