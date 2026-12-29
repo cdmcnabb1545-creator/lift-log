@@ -5,8 +5,8 @@ A native iPhone workout tracker. Everything stays on the phone: no account, no a
 ## Run it
 
 1. Open `LiftLog.xcodeproj` in Xcode 16 or later.
-2. In Signing & Capabilities, choose your team for both targets. If Xcode says the bundle ID is taken, change `LIFTLOG_BUNDLE_ID` in the project's build settings.
-3. Choose your iPhone and press Run.
+2. In Signing & Capabilities, choose your team for all three targets. If Xcode says the bundle ID is taken, change `LIFTLOG_BUNDLE_ID` in the project's build settings.
+3. Choose your iPhone and press Run. If your Apple Watch is paired, the Watch app installs with it.
 
 To look around with sample workouts, turn on the `-demo` argument in the scheme. Nothing is saved in that mode.
 

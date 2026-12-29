@@ -199,6 +199,7 @@ struct HealthCard: View {
                 }
             }
             .chartYScale(domain: .automatic(includesZero: metric == .steps))
+            .dateLabels(s.points.map(\.day))
             .frame(height: 150)
             .accessibilityLabel("\(metric.title), latest \(metric.text(latest.value))")
             Text("Green dots are days you trained. \(Text(latest.day, format: .dateTime.month().day())) is the latest reading.")

@@ -26,6 +26,7 @@ struct BodyView: View {
                             }
                             .foregroundStyle(Theme.accent)
                             .chartYScale(domain: .automatic(includesZero: false))
+                            .dateLabels(entries.suffix(90).compactMap { DayKey.date($0.date) })
                             .frame(height: 170)
                         }
                     }
