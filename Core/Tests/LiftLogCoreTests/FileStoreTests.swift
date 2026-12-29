@@ -36,6 +36,29 @@ struct FileStoreTests {
         #expect(!store.saveNow(data))
     }
 
+    @Test func anImportCutShortIsFinishedNextTime() throws {
+        let store = filled(), active = folder.appendingPathComponent("active-workout.json")
+        var data = AppData()
+        data.exercises.append(Exercise(id: "mine", name: "Sled", muscle: .cardio))
+        let open = Workout(id: "new", name: "New", startedAt: Date(timeIntervalSince1970: 50), entries: [Entry(exerciseId: "mine", sets: [])])
+        #expect(store.replace(with: data, open: open))
+        var loaded = store.load()
+        #expect(loaded.active == open && loaded.data == data)
+        // Stopped after the first of the three writes.
+        var all = data
+        all.workouts = [open]
+        #expect(store.saveNow(all))
+        try FileManager.default.removeItem(at: active)
+        for _ in 0..<2 {
+            loaded = store.load(); store.waitUntilSaved()
+            #expect(loaded.active == open && loaded.data == data)
+        }
+        // Stopped after the second.
+        #expect(store.saveNow(all))
+        loaded = store.load(); store.waitUntilSaved()
+        #expect(loaded.active == open && loaded.data == data)
+    }
+
     @Test func aFileThatCannotBeReadYetIsNeverReplaced() throws {
         let store = filled(), kept = folder.appendingPathComponent("kept"), files = FileManager.default
         let count = store.load().data.workouts.count

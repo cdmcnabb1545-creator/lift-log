@@ -151,10 +151,13 @@ final class AppModel {
         guard canSave() else { return }
         var new = new
         let open = new.takeOpenWorkout(replacing: data, current: active)
-        // The open workout goes first, so a crash in between cannot lose it.
-        if let open { setActive(open) }
-        change { $0 = new }
-        publish() // Exercise names may have changed.
+        guard store?.replace(with: new, open: open) ?? true else {
+            problem = "The backup could not be saved, so nothing was changed. Free up some space on your iPhone, then import it again."
+            return
+        }
+        data = new
+        rebuild()
+        if let open { setActive(open) } else { publish() } // Exercise names may have changed.
     }
 
     // MARK: Workout

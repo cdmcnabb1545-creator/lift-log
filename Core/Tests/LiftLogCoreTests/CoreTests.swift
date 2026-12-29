@@ -247,6 +247,13 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
         let i = TrainingIndex(workouts: d.workouts, exercises: d.exercises)
         #expect(i.stats[0].volume == 0 && i.bestE1rm("sled") == 0 && i.repMaxes("sled").isEmpty)
     }
+    @Test func datesStayPutHoweverOftenTheyAreSaved() throws {
+        func cycle(_ d: [Date]) throws -> [Date] { try Backup.decoder().decode([Date].self, from: Backup.encoder().encode(d)) }
+        let dates = (0..<5000).map { Date(timeIntervalSince1970: 1_798_000_000 + Double($0) * 1.0007) }
+        let once = try cycle(dates)
+        #expect(zip(dates, once).allSatisfy { abs($0.timeIntervalSince($1)) < 0.002 })
+        #expect(try cycle(once) == once)
+    }
     @Test func rejectsOtherFiles() {
         #expect(throws: (any Error).self) { try Backup.restore(Data("{}".utf8)) }
         #expect(throws: (any Error).self) { try Backup.restore(Data("hi".utf8)) }

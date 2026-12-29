@@ -105,7 +105,9 @@ public enum Backup {
         let e = JSONEncoder()
         e.dateEncodingStrategy = .custom { date, enc in
             var c = enc.singleValueContainer()
-            try c.encode(date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+            // The format cuts off after milliseconds, so without this a date could lose one every time it is saved.
+            let whole = Date(timeIntervalSince1970: (date.timeIntervalSince1970 * 1000).rounded() / 1000 + 0.0001)
+            try c.encode(whole.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
         }
         return e
     }

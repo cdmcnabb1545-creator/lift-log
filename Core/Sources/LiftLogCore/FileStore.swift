@@ -44,6 +44,13 @@ public final class FileStore: @unchecked Sendable {
         guard !isLocked else { out.problem = Self.lockedMessage; return out }
         if let saved: AppData = decode(data.saved, from: dataURL, problem: &out.problem) { out.data = saved }
         out.active = decode(open.saved, from: activeURL, problem: &out.problem)
+        if out.data.workouts.contains(where: { $0.finishedAt == nil }) {
+            // An import was cut short. See `replace`.
+            var all = out.data
+            if let next = all.takeOpenWorkout(replacing: out.data, current: out.active) { out.active = next; save(active: next) }
+            out.data = all
+            save(all)
+        }
         // Only a countdown, so an unreadable one is not worth a warning.
         out.rest = (try? Data(contentsOf: restURL)).flatMap { try? Backup.decoder().decode(RestTimer.self, from: $0) }
         // Extra detail for the open workout, which is safe without it.
@@ -79,6 +86,22 @@ public final class FileStore: @unchecked Sendable {
         guard !isLocked else { return false }
         return queue.sync {
             do { try Backup.encoder().encode(data).write(to: dataURL, options: .atomic); return true } catch { return false }
+        }
+    }
+
+    /// Swaps in an imported backup, and says whether it is safely on the disk. The first write holds everything in one file,
+    /// the open workout with the exercises it uses, so `load` can finish the job if the app stops before the last one.
+    public func replace(with data: AppData, open: Workout?) -> Bool {
+        guard let open else { return saveNow(data) }
+        var all = data
+        all.workouts.append(open)
+        guard saveNow(all) else { return false }
+        return queue.sync {
+            do {
+                try Backup.encoder().encode(open).write(to: activeURL, options: .atomic)
+                try Backup.encoder().encode(data).write(to: dataURL, options: .atomic)
+            } catch { onError?("Could not save your log: \(error.localizedDescription)") }
+            return true
         }
     }
 

@@ -110,12 +110,14 @@ final class WatchTracker: NSObject {
     /// Ends a workout the iPhone has finished. Heartbeats kept while it was out of reach go first, because ending clears them.
     /// If it is lost again on the way, this waits: the next heartbeat that gets through brings the same answer.
     private func finish(save: Bool) async {
-        guard !finishing else { return }
+        guard !finishing, let mine = session else { return }
         finishing = true
         while save, !outbox.isEmpty {
-            while sending { try? await Task.sleep(for: .milliseconds(50)) }
+            while sending, session === mine { try? await Task.sleep(for: .milliseconds(50)) }
+            guard session === mine else { return } // Stopped on the Watch meanwhile, and maybe started again.
             let left = outbox.count
             await sendBeats()
+            guard session === mine else { return }
             if !outbox.isEmpty, outbox.count >= left { finishing = false; return }
         }
         end(save: save)
