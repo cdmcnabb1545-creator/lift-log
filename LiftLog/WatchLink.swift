@@ -179,7 +179,8 @@ final class WatchLink: NSObject {
                 return
             }
             if let id, id == finished?.workoutId, id != state?.workoutId, var late = finished {
-                late.add(early + samples, calories: total)
+                // Not the total: the Watch kept counting after the workout was finished. Each beat has its own count.
+                late.add(early + samples)
                 if late != finished { keep(late); onLateBeats?(late) }
             } else if WatchSync.accepts(showing: id, current: state) {
                 if id != nil { reopen = false } // The Watch moved on to this workout by itself.

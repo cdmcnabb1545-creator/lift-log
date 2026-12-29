@@ -150,7 +150,8 @@ final class WatchTracker: NSObject {
     private func beat(_ sample: HeartSample?, calories total: Double?, from source: HKLiveWorkoutBuilder) async {
         guard source === builder else { return }
         if let total { calories = total }
-        if let sample {
+        if var sample {
+            sample.calories = calories
             bpm = sample.bpm
             // An old number is worse than none, such as after the Watch slips off the wrist.
             quiet?.cancel()

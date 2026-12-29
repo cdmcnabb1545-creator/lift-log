@@ -380,6 +380,17 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
         #expect(data.workouts.allSatisfy { $0.heart != nil })
         #expect(try Backup.restore(Backup.export(data)).workouts.last?.heart == data.workouts.last?.heart)
     }
+    @Test func lateBeatsStopAtTheEndOfTheWorkout() throws {
+        func beat(_ s: Double, _ kcal: Double) -> HeartSample { HeartSample(date: at(s), bpm: 120, calories: kcal) }
+        var log = HeartLog(workoutId: "w")
+        log.add([beat(0, 0), beat(60, 10)], calories: 10)
+        #expect(log.summary(start: at(0), end: at(600), maxRate: 190)?.calories == 10)
+        log.add([beat(300, 50), beat(590, 98), beat(900, 160)])
+        let s = log.summary(start: at(0), end: at(600), maxRate: 190)
+        #expect(s?.calories == 98)
+        // Beats saved before each had its own count still load.
+        #expect(try Backup.decoder().decode(HeartSample.self, from: Data(#"{"date":"2026-01-01T10:00:00Z","bpm":90}"#.utf8)).calories == nil)
+    }
     @Test func damagedHeartRateNeverBlocksABackup() throws {
         for bad in ["\"\"", "7", "[]", "{\"average\":\"x\",\"peak\":1e99,\"zones\":[1],\"line\":\"\",\"step\":0}"] {
             let json = "{\"id\":\"a\",\"name\":\"Push\",\"startedAt\":\"2026-01-01T10:00:00Z\",\"entries\":[],\"heart\":\(bad)}"

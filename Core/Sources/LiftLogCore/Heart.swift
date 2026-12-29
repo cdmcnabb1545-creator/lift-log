@@ -3,7 +3,9 @@ import Foundation
 public struct HeartSample: Codable, Hashable, Sendable {
     public var date: Date
     public var bpm: Int
-    public init(date: Date, bpm: Int) { self.date = date; self.bpm = bpm }
+    /// Calories burned from the start of the session up to this beat.
+    public var calories: Double?
+    public init(date: Date, bpm: Int, calories: Double? = nil) { self.date = date; self.bpm = bpm; self.calories = calories }
 }
 
 public enum HeartZone {
@@ -99,6 +101,8 @@ public struct HeartLog: Codable, Hashable, Sendable {
     public func summary(start: Date, end: Date, maxRate: Int) -> HeartSummary? {
         let inside = samples.filter { $0.date >= start && $0.date <= end }
         guard !inside.isEmpty else { return nil }
+        // Beats that came in after the workout was finished can add to the total, but only up to its end.
+        let burned = inside.compactMap(\.calories).filter(\.isFinite).reduce(calories, max)
         let length = max(end.timeIntervalSince(start), 1)
         let step = max(30, Int((length / 120).rounded(.up)))
         let buckets = min(Int(length) / step + 1, 121)
@@ -115,7 +119,7 @@ public struct HeartLog: Codable, Hashable, Sendable {
         }
         let line = zip(sums, counts).map { $1 > 0 ? Int(($0 / $1).rounded()) : 0 }
         return HeartSummary(average: time > 0 ? Int((beats / time).rounded()) : inside[0].bpm, peak: inside.map(\.bpm).max()!,
-                            calories: Int(calories.rounded()), zones: zones.map { Int($0.rounded()) },
+                            calories: Int(burned.rounded()), zones: zones.map { Int($0.rounded()) },
                             recovery: recovery(end: end), line: line, step: step)
     }
 
