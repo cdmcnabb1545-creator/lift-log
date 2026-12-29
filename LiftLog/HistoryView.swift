@@ -10,10 +10,8 @@ struct HistoryView: View {
     var body: some View {
         let cal = model.index.calendar
         let interval = cal.dateInterval(of: .month, for: month)!
-        let stats = model.index.stats.filter { s in
-            if let day { return s.day == day }
-            return interval.start <= s.date && s.date < interval.end
-        }
+        let shown = day.flatMap { cal.dateInterval(of: .day, for: $0) } ?? interval
+        let stats = model.index.stats(in: shown.start..<shown.end)
         NavigationStack {
             Page {
                 calendar(cal, interval)
@@ -66,7 +64,7 @@ struct HistoryView: View {
                 Spacer()
                 Text(s.date, format: .dateTime.weekday().month().day()).font(.subheadline).foregroundStyle(.secondary)
             }
-            Text("\(Format.short(s.volume)) lb  ·  \(s.exercises) exercises  ·  \(s.sets) sets  ·  \(s.minutes) min")
+            Text("\(Format.short(s.volume)) lb  ·  \(s.exercises) \(s.exercises == 1 ? "exercise" : "exercises")  ·  \(s.sets) \(s.sets == 1 ? "set" : "sets")  ·  \(s.minutes) min")
                 .font(.subheadline).foregroundStyle(.secondary)
         }
     }

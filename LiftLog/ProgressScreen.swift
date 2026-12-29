@@ -125,10 +125,10 @@ struct ProgressScreen: View {
     }
 
     private var lifts: some View {
-        let top = model.index.sessions.keys.map { ($0, model.index.bestE1rm($0)) }.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }.prefix(12)
+        let top = model.index.topLifts(12)
         return Card("Best lifts") {
             if top.isEmpty { Text("Log a workout to see your lifts here.").foregroundStyle(.secondary) }
-            ForEach(Array(top), id: \.0) { id, best in
+            ForEach(top, id: \.id) { id, best in
                 NavigationLink(value: model.exercise(id)) {
                     HStack {
                         Text(model.exercise(id).name)

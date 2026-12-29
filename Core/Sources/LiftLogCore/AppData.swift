@@ -139,11 +139,12 @@ public enum DayKey {
 public enum Format {
     /// 185 rather than 185.0, and 187.5 kept as is.
     public static func number(_ n: Double) -> String {
-        n == n.rounded() && abs(n) < 1e15 ? String(Int(n)) : String(Strength.round1(n))
+        let r = Strength.round1(n)
+        return r == r.rounded() && abs(r) < 1e15 ? String(Int(r)) : String(r)
     }
     /// 950, 12.4k, 128k
     public static func short(_ n: Double) -> String {
-        n < 10_000 ? String(Int(n.rounded())) : n < 100_000 ? "\(Strength.round1(n / 1000))k" : "\(Int((n / 1000).rounded()))k"
+        n < 10_000 ? String(Int(n.rounded())) : n < 100_000 ? "\(number(n / 1000))k" : "\(Int((n / 1000).rounded()))k"
     }
     public static func clock(_ seconds: Int) -> String {
         let s = max(0, seconds), h = s / 3600, m = s / 60 % 60, r = s % 60

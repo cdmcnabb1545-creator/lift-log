@@ -65,6 +65,8 @@ public struct TrainingIndex: Sendable {
     /// Last day each muscle was the main target, and last day it helped.
     public let lastPrimary: [Muscle: Date]
     public let lastSecondary: [Muscle: Date]
+    public let cardio: Set<String>
+    private let best: [String: Double]
     private let statById: [String: Int]
 
     public static func mondayCalendar(_ base: Calendar = .current) -> Calendar {
@@ -115,12 +117,18 @@ public struct TrainingIndex: Sendable {
             stats.append(WorkoutStat(id: w.id, name: w.name, date: w.startedAt, day: day, volume: volume, sets: count,
                                      exercises: order.count, minutes: w.minutes, records: records, muscleSets: muscles))
         }
+        self.best = best; cardio = Set(exercises.filter(\.isCardio).map(\.id))
         self.stats = stats; self.sessions = sessions; volumeByDay = days; lastPrimary = last; lastSecondary = helped
         statById = Dictionary(stats.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
     }
 
     public func stat(_ id: String) -> WorkoutStat? { statById[id].map { stats[$0] } }
-    public func bestE1rm(_ id: String) -> Double { sessions[id]?.map(\.bestE1rm).max() ?? 0 }
+    public func bestE1rm(_ id: String) -> Double { best[id] ?? 0 }
+    /// Exercises with the highest estimated one-rep max, strongest first.
+    public func topLifts(_ count: Int) -> [(id: String, e1rm: Double)] {
+        let lifted = best.filter { $0.value > 0 }.map { (id: $0.key, e1rm: $0.value) }
+        return Array(lifted.sorted { a, b in a.e1rm != b.e1rm ? a.e1rm > b.e1rm : a.id < b.id }.prefix(count))
+    }
 
     public func repMaxes(_ id: String) -> [(reps: Int, weight: Double)] {
         var out: [Int: Double] = [:]
@@ -132,12 +140,24 @@ public struct TrainingIndex: Sendable {
 
     // MARK: Periods
 
+    /// Workouts in a range. Halving the sorted list keeps charts quick however long the history is.
+    public func stats(in range: Range<Date>) -> ArraySlice<WorkoutStat> {
+        func first(from date: Date) -> Int {
+            var low = 0, high = stats.count
+            while low < high {
+                let mid = (low + high) / 2
+                if stats[mid].date < date { low = mid + 1 } else { high = mid }
+            }
+            return low
+        }
+        return stats[first(from: range.lowerBound)..<first(from: range.upperBound)]
+    }
+
     func summary(_ range: Range<Date>) -> PeriodSummary {
-        var s = PeriodSummary(), names = Set<Date>()
-        for w in stats where range.contains(w.date) {
+        var s = PeriodSummary()
+        for w in stats(in: range) {
             s.workouts += 1; s.sets += w.sets; s.exercises += w.exercises; s.minutes += w.minutes
             s.records += w.records.count; s.volume += w.volume
-            names.insert(w.day)
         }
         return s
     }

@@ -454,4 +454,28 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
         // The next blank set takes the numbers that were really lifted, and the same message again changes nothing.
         #expect(w.entries[0].sets[1].weight == 192.5 && w.entries[0].sets[1].reps == 4 && w.completeNext("a", weight: 1, reps: 1) == nil)
     }
+
+    @Test func cardioNeverGainsPounds() {
+        let day = Date(timeIntervalSince1970: 1_700_000_000), run = Exercise(id: "run", name: "Run", muscle: .cardio)
+        let lift = Exercise(id: "lift", name: "Lift", muscle: .chest)
+        let done = { (id: String, n: Double) in Entry(exerciseId: id, sets: [WorkoutSet(weight: n, reps: 20, done: true)]) }
+        let w = Workout(name: "A", startedAt: day, finishedAt: day.addingTimeInterval(1800), entries: [done("run", 2), done("lift", 100)])
+        let index = TrainingIndex(workouts: [w], exercises: [run, lift])
+        #expect(Planner.entry("run", index: index, targetReps: 20, increment: 5).sets[0].weight == 2)
+        #expect(Planner.entry("lift", index: index, targetReps: 20, increment: 5).sets[0].weight == 105)
+        #expect(index.topLifts(5).map(\.id) == ["lift"])
+    }
+
+    @Test func rangesMatchASlowSearch() {
+        let index = TrainingIndex(workouts: SampleData.make().workouts), all = index.stats
+        for (a, b) in [(0, 1), (3, 9), (0, all.count - 1), (5, 5)] {
+            let range = all[a].date..<all[b].date
+            #expect(Array(index.stats(in: range)) == all.filter { range.contains($0.date) })
+        }
+        #expect(index.stats(in: .distantPast ..< .distantFuture).count == all.count && TrainingIndex().stats(in: .distantPast ..< .distantFuture).isEmpty)
+    }
+
+    @Test func shortNumbersDropAnEmptyDecimal() {
+        #expect([9999, 10_000, 12_400, 57_840, 99_960, 128_000].map(Format.short) == ["9999", "10k", "12.4k", "57.8k", "100k", "128k"])
+    }
 }

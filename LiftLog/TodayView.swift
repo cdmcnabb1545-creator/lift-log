@@ -187,7 +187,7 @@ struct TodayView: View {
                         Button { editing = r } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(r.name).font(.body.weight(.semibold))
-                                Text("\(r.exerciseIds.count) exercises").font(.caption).foregroundStyle(.secondary)
+                                Text("\(r.exerciseIds.count) \(r.exerciseIds.count == 1 ? "exercise" : "exercises")").font(.caption).foregroundStyle(.secondary)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                         }
