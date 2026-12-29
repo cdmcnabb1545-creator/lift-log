@@ -73,6 +73,9 @@ struct TodayView: View {
                     let ex = model.exercise(id)
                     HStack {
                         Text(ex.name)
+                        if id == s.newExerciseId {
+                            Text("New").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+                        }
                         Spacer()
                         Text(ex.muscle.rawValue).foregroundStyle(.secondary)
                     }

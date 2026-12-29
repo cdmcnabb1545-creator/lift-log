@@ -113,6 +113,15 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
         #expect(i.recovery(.quads, now: now) == .ready)
         #expect(!i.underTrained(now: now).contains { $0.muscle == .cardio })
     }
+    @Test func balanceAveragesOverWeeksTrained() {
+        let bench = [("bench", [set(100, 5), set(100, 5), set(100, 5), set(100, 5)])]
+        let recent = index([workout(0, bench), workout(10, bench)]).muscleBalance(now: now)
+        #expect(recent.weeks == 2 && recent.sets[.chest] == 4 && recent.sets[.triceps] == 2)
+        // The 200-day-old workout is outside the window.
+        let long = index([workout(0, bench), workout(200, bench)]).muscleBalance(now: now)
+        #expect(long.weeks == 12 && abs(long.sets[.chest]! - 4.0 / 12) < 1e-9)
+        #expect(index([]).muscleBalance(now: now).sets.isEmpty)
+    }
     @Test func tenYearsStaysFast() {
         let many = (0..<1500).map { d in workout(d * 2, ["bench", "squat", "deadlift", "ohp", "curl"].map { ($0, (0..<4).map { _ in set(100, 5) }) }) }
         let t = ContinuousClock().measure { _ = index(many) }
@@ -141,6 +150,16 @@ func index(_ w: [Workout]) -> TrainingIndex { TrainingIndex(workouts: w, calenda
     @Test func prefersFamiliarLifts() {
         let w = (0..<8).map { workout(10 + $0 * 4, [("db-bench", [set(70, 8)])]) }
         #expect(Suggester.plan(.push, exercises: Seeds.exercises, index: index(w), now: now).exerciseIds.contains("db-bench"))
+    }
+    @Test func offersSomethingNewWithoutLosingAMuscle() {
+        // Everything first picked for push day is already familiar.
+        let known = Suggester.plan(.push, exercises: Seeds.exercises, index: index([]), now: now).exerciseIds
+        let i = index((0..<4).map { d in workout(10 + d * 7, known.map { ($0, [set(50, 8)]) }) })
+        let s = Suggester.plan(.push, exercises: Seeds.exercises, index: i, now: now)
+        #expect(s.newExerciseId != nil && i.sessions[s.newExerciseId!] == nil)
+        #expect(Set(s.exerciseIds.compactMap { id in Seeds.exercises.first { $0.id == id }?.muscle }) == [.chest, .shoulders, .triceps])
+        #expect(Set(s.exerciseIds).count == s.exerciseIds.count)
+        #expect(Suggester.plan(.push, exercises: Seeds.exercises, index: index([]), now: now).newExerciseId == nil)
     }
     @Test func coversEveryMainMuscleOfTheDay() {
         let ids = Suggester.plan(.push, exercises: Seeds.exercises, index: index([]), now: now).exerciseIds

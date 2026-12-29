@@ -100,9 +100,13 @@ struct ProgressScreen: View {
     }
 
     private var muscles: some View {
-        let recent = model.index.recentMuscleSets()
+        // Week view shows the last 7 days, month view the longer balance.
+        let balance = model.index.muscleBalance()
+        let recent = span == .week ? model.index.recentMuscleSets() : balance.sets
+        let title = span == .week ? "Sets per muscle, last 7 days"
+            : balance.weeks > 1 ? "Muscle balance, last \(balance.weeks) weeks" : "Muscle balance"
         let rows = Muscle.trainable.map { ($0, recent[$0] ?? 0) }.sorted { $0.1 / $0.0.weeklyTarget > $1.1 / $1.0.weeklyTarget }
-        return Card("Sets per muscle, last 7 days") {
+        return Card(title) {
             ForEach(rows, id: \.0) { m, sets in
                 HStack(spacing: 10) {
                     Text(m.rawValue).frame(width: 96, alignment: .leading)
@@ -114,7 +118,7 @@ struct ProgressScreen: View {
                 .accessibilityLabel(m.rawValue)
                 .accessibilityValue("\(Format.number(sets)) of \(Format.number(m.weeklyTarget)) sets")
             }
-            Text("A secondary muscle counts as half a set.").font(.caption).foregroundStyle(.secondary)
+            Text(span == .week ? "A secondary muscle counts as half a set." : "Average sets a week against the weekly target. A secondary muscle counts as half a set.").font(.caption).foregroundStyle(.secondary)
         }
     }
 

@@ -195,6 +195,22 @@ public struct TrainingIndex: Sendable {
         return out
     }
 
+    /// Average hard sets a week per muscle over the last `weeks` weeks, today included.
+    /// Someone who started more recently is averaged over the weeks since their first workout.
+    public func muscleBalance(weeks: Int = 12, now: Date = Date()) -> (weeks: Int, sets: [Muscle: Double]) {
+        guard let first = stats.first(where: { $0.date <= now }) else { return (0, [:]) }
+        let today = calendar.startOfDay(for: now)
+        let days = calendar.dateComponents([.day], from: first.day, to: today).day! + 1
+        let span = min(weeks, max(1, (days + 6) / 7))
+        let from = calendar.date(byAdding: .day, value: 1 - span * 7, to: today)!
+        var out: [Muscle: Double] = [:]
+        for w in stats.reversed() {
+            if w.date < from { break }
+            if w.date <= now { out.merge(w.muscleSets, uniquingKeysWith: +) }
+        }
+        return (span, out.mapValues { $0 / Double(span) })
+    }
+
     public func daysSince(_ m: Muscle, now: Date = Date()) -> Int? {
         lastTrained[m].map { max(0, calendar.dateComponents([.day], from: calendar.startOfDay(for: $0), to: calendar.startOfDay(for: now)).day!) }
     }

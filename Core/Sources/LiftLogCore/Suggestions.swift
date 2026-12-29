@@ -44,6 +44,8 @@ public enum SplitDay: String, Codable, CaseIterable, Sendable, Identifiable {
 public struct Suggestion: Hashable, Sendable {
     public let day: SplitDay
     public let exerciseIds: [String]
+    /// The one exercise here the user has never logged, once they have some history.
+    public let newExerciseId: String?
     /// Muscles in this workout that are behind their weekly target.
     public let behind: [Muscle]
     public let reason: String
@@ -94,6 +96,16 @@ public enum Suggester {
             need[next.muscle, default: 0] -= 3
             for m in next.secondary where need[m] != nil { need[m]! -= 1.5 }
         }
+        // Keep one slot for something never done before. It replaces the last pick, for the same muscle.
+        let isNew = { (ex: Exercise) in index.sessions[ex.id] == nil }
+        if !index.stats.isEmpty, !picked.contains(where: isNew) {
+            for i in picked.indices.reversed() {
+                if let fresh = pool.first(where: { $0.1.muscle == picked[i].muscle && isNew($0.1) })?.1 {
+                    picked[i] = fresh
+                    break
+                }
+            }
+        }
         // Compound lifts first, while fresh. The sort is stable by pick order.
         let ordered = picked.enumerated().sorted {
             let a = min($0.element.secondary.count, 2), b = min($1.element.secondary.count, 2)
@@ -101,7 +113,8 @@ public enum Suggester {
         }.map(\.element.id)
 
         let behind = muscles.filter { (recent[$0] ?? 0) < $0.weeklyTarget / 2 }
-        return Suggestion(day: day, exerciseIds: ordered, behind: behind, reason: reason(day, behind, index, now))
+        return Suggestion(day: day, exerciseIds: ordered,
+                          newExerciseId: index.stats.isEmpty ? nil : ordered.first { index.sessions[$0] == nil }, behind: behind, reason: reason(day, behind, index, now))
     }
 
     static func reason(_ day: SplitDay, _ behind: [Muscle], _ index: TrainingIndex, _ now: Date) -> String {

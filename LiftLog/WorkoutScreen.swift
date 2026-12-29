@@ -383,6 +383,10 @@ private struct SummaryView: View {
                         stat.muscleSets[m].map { Theme.accent.opacity(0.35 + min($0 / 6, 1) * 0.65) }
                     }
                     .frame(maxHeight: 260)
+                    ForEach(Muscle.trainable.filter { stat.muscleSets[$0] != nil }.sorted { stat.muscleSets[$0]! > stat.muscleSets[$1]! }) { m in
+                        LabeledContent(m.rawValue, value: "\(Format.number(stat.muscleSets[m] ?? 0)) sets").font(.subheadline)
+                    }
+                    Text("A secondary muscle counts as half a set.").font(.caption).foregroundStyle(.secondary)
                 }
             }
             .padding(16)
